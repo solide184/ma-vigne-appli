@@ -1,0 +1,500 @@
+// =====================================================================
+// Ma Vigne — appli autonome : connexion, chargement des données, écrans
+// « Actualiser », « Observations » et « Accès ».
+// Le code de l'appli d'origine (dans index.html) ne démarre qu'après connexion.
+// Aucune donnée ici : tout vient du serveur après vérification de l'adresse Google.
+// =====================================================================
+(function () {
+  'use strict';
+  const CONF = window.MAVIGNE_CONFIG || {};
+  const LS = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  const $ = id => document.getElementById(id);
+  const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
+  let session = LS.get('mv_session') || '';
+  let moi = null; try { moi = JSON.parse(LS.get('mv_moi') || 'null'); } catch (e) {}
+
+  // ---------------------------------------------------------------- API
+  async function api(fn, args, opts) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), (opts && opts.delai) || 90000);
+    let r;
+    try {
+      r = await fetch(CONF.API, { method: 'POST', redirect: 'follow', signal: ctl.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ fn: fn, args: args || [], session: session }) });
+    } catch (e) {
+      throw new Error(e.name === 'AbortError' ? 'Le serveur met trop de temps à répondre.' : 'Pas de réseau ou serveur injoignable.');
+    } finally { clearTimeout(t); }
+    if (!r.ok) throw new Error('Serveur indisponible (' + r.status + ').');
+    let j; try { j = await r.json(); } catch (e) { throw new Error('Réponse du serveur illisible.'); }
+    if (!j.ok) {
+      const e = new Error(j.err || 'Erreur du serveur.'); e.auth = !!j.auth;
+      if (j.auth && fn !== 'connexion') deconnecte('Ta connexion a expiré : reconnecte-toi.');
+      throw e;
+    }
+    return j.r;
+  }
+  window.mvApi = api;
+
+  // google.script.run de l'appli d'origine → API sécurisée
+  const FONCTIONS = ['demandes', 'inventaire', 'plateaux', 'nbAImprimer', 'marquerImprime', 'enregistrer'];
+  function runner() {
+    let ok = () => {}, ko = e => console.warn(e);
+    const o = {
+      withSuccessHandler(f) { ok = f; return o; },
+      withFailureHandler(f) { ko = f; return o; },
+      withUserObject() { return o; }
+    };
+    FONCTIONS.forEach(n => { o[n] = (...a) => { api(n, a).then(r => ok(r), e => ko(e)); }; });
+    return o;
+  }
+  window.google = window.google || {};
+  Object.defineProperty(window.google, 'script', { configurable: true, get() { return { get run() { return runner(); } }; } });
+
+  // ---------------------------------------------------------------- écran de connexion
+  function ecran() {
+    let e = $('mvConnexion');
+    if (e) return e;
+    e = el('div', null, 'mvConnexion'); e.id = 'mvConnexion';
+    e.innerHTML = '<div class="mvCarte"><h1>LA CONFRÉRIE<br>DES MINIMES</h1><div class="mvDevise">Ma Vigne</div>' +
+      '<p id="mvTexte">Connexion…</p><div id="mvBouton"></div><p id="mvErreur" class="mvErreur"></p></div>';
+    document.body.append(e);
+    return e;
+  }
+  function etat(t, err) { ecran(); $('mvTexte').textContent = t || ''; $('mvErreur').textContent = err || ''; }
+  function chargerGis() {
+    return new Promise((ok, ko) => {
+      if (window.google && window.google.accounts && window.google.accounts.id) return ok();
+      const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+      s.onload = () => ok(); s.onerror = () => ko(new Error('Service de connexion Google injoignable.'));
+      document.head.append(s);
+    });
+  }
+  async function connexion(message) {
+    etat(message || 'Connecte-toi avec ton compte Google autorisé.');
+    try { await chargerGis(); } catch (e) { return etat('', e.message + ' Vérifie le réseau puis recharge la page.'); }
+    google.accounts.id.initialize({
+      client_id: CONF.CLIENT_ID, ux_mode: 'popup', auto_select: false, use_fedcm_for_prompt: true, itp_support: true,
+      callback: async rep => {
+        etat('Vérification de ton adresse…');
+        try {
+          const r = await api('connexion', [rep.credential]);
+          session = r.session; moi = { email: r.email, role: r.role };
+          LS.set('mv_session', session); LS.set('mv_moi', JSON.stringify(moi));
+          demarrer();
+        } catch (e) { etat('Connecte-toi avec ton compte Google autorisé.', e.message); }
+      }
+    });
+    $('mvBouton').replaceChildren();
+    google.accounts.id.renderButton($('mvBouton'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'fr', width: 280 });
+  }
+  function deconnecte(message) {
+    session = ''; moi = null; LS.del('mv_session'); LS.del('mv_moi');
+    if (!demarre) connexion(message);
+    else { LS.set('mv_message', message || ''); location.reload(); }
+  }
+  async function seDeconnecter() {
+    try { await api('deconnexion'); } catch (e) {}
+    LS.del('mv_donnees'); LS.del('mv_donnees_v');
+    deconnecte('Tu es déconnecté.');
+  }
+
+  // ---------------------------------------------------------------- démarrage
+  let demarre = false;
+  function remplirDonnees(d) {
+    window.__D = d;
+    const bloc = (id, v) => { const b = $(id); if (b) b.textContent = JSON.stringify(v == null ? [] : v); };
+    bloc('report-data', d.report); bloc('plate-data', d.plates); bloc('inventory-data', d.inventory); bloc('synthese-data', d.synthese);
+    const m = new Date().toISOString().slice(0, 7);
+    const lot = $('lot'); if (lot) lot.value = m === '2026-12' ? '2026-12 (initial)' : m;
+  }
+  function lancerScripts() {
+    const scripts = Array.from(document.querySelectorAll('script[type="text/x-appli"]'));
+    for (const s of scripts) {
+      const n = document.createElement('script');
+      n.textContent = s.textContent;
+      s.replaceWith(n);   // exécuté tout de suite, dans l'ordre
+    }
+  }
+  async function demarrer() {
+    if (!session) return connexion(LS.get('mv_message') || '');
+    LS.del('mv_message');
+    etat('Chargement des données…');
+    let d = null, v = LS.get('mv_donnees_v');
+    if (v) { try { d = JSON.parse(LS.get('mv_donnees') || 'null'); } catch (e) { d = null; } }
+    try {
+      if (!d) {
+        const r = await api('donnees', ['']);
+        d = r.d; v = r.version;
+        LS.set('mv_donnees', JSON.stringify(d)) && LS.set('mv_donnees_v', v);
+      } else {
+        // données en mémoire : on démarre tout de suite et on vérifie en arrière-plan
+        api('donnees', [v]).then(r => { if (!r.inchange) majDonneesEnPlace(r); }).catch(() => {});
+      }
+      moi = await api('moi');
+      LS.set('mv_moi', JSON.stringify(moi));
+    } catch (e) {
+      if (e.auth) return;
+      if (!d) return etat('', 'Impossible de charger les données : ' + e.message);
+    }
+    remplirDonnees(d);
+    lancerScripts();
+    demarre = true;
+    installer();
+    $('mvConnexion') && $('mvConnexion').remove();
+  }
+  function majDonneesEnPlace(r) {
+    const d = r.d;
+    LS.set('mv_donnees', JSON.stringify(d)) && LS.set('mv_donnees_v', r.version);
+    const D = window.__D || {};
+    ['CARTO_FOCUS', 'PHOTO_DATES', 'STATS_DELAI', 'photosHistoriques'].forEach(k => { if (D[k] && d[k]) { Object.keys(D[k]).forEach(x => delete D[k][x]); Object.assign(D[k], d[k]); } });
+    if (D.STATS_MOUV && d.STATS_MOUV) Object.assign(D.STATS_MOUV, d.STATS_MOUV);
+    try { if (typeof report !== 'undefined' && Array.isArray(d.report)) report.splice(0, report.length, ...d.report); } catch (e) {}
+    try { if (typeof plateData !== 'undefined' && Array.isArray(d.plates)) plateData.splice(0, plateData.length, ...d.plates); } catch (e) {}
+    D.report = d.report; D.plates = d.plates; D.contact = d.contact;
+  }
+  async function rechargerDonnees() {
+    try { const r = await api('donnees', ['']); majDonneesEnPlace(r); } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------- intégration à l'appli d'origine
+  const NOUVEAUX = { Actualiser: 'mvActu', Observations: 'mvObs', Acces: 'mvAcces' };
+  const TITRES = { Actualiser: 'Actualiser', Observations: 'Observations', Acces: 'Accès' };
+  function installer() {
+    const admin = moi && moi.role === 'admin';
+    document.body.classList.add(admin ? 'mvAdmin' : 'mvLecture');
+    const lien = $('lienRegistre'); if (lien) { if (moi && moi.registre) { lien.href = moi.registre; lien.target = '_blank'; } else lien.closest('p') && (lien.closest('p').hidden = true); }
+    // sections
+    const panel = $('panel'), message = $('message');
+    Object.values(NOUVEAUX).forEach(id => { const d = el('div'); d.id = id; d.hidden = true; panel.insertBefore(d, message); });
+    // tuiles d'accueil
+    const grid = document.querySelector('.homeGrid');
+    if (grid) {
+      grid.querySelectorAll('button').forEach(b => {
+        const t = b.getAttribute('onclick') || '';
+        if (!admin && /Plateaux|Terrain|Rapport|Suppression/.test(t)) b.classList.add('mvAdminSeul');
+      });
+      if (admin) grid.append(tuile('Actualiser', 'icones/actualiser.jpg', 'mvBadgeActu'));
+      grid.append(tuile('Observations', 'icones/observations.jpg', 'mvBadgeObs'));
+    }
+    const pied = el('div', null, 'mvPied');
+    pied.append(el('span', moi ? moi.email + (admin ? ' · administrateur' : ' · lecture seule') : ''));
+    if (admin) { const a = el('button', 'Accès', 'mvLien'); a.onclick = () => ouvrir('Acces'); pied.append(a); }
+    const q = el('button', 'Se déconnecter', 'mvLien'); q.onclick = seDeconnecter; pied.append(q);
+    const home = $('home'); home && home.append(pied);
+    // ouvrir / accueil
+    const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
+    window.ouvrir = function (m) {
+      Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
+      if (NOUVEAUX[m]) return ouvrirNouveau(m);
+      if (!admin && /Plateaux|Terrain|Rapport|Suppression|Fabrication/.test(m)) return;
+      return ouvrirOrig(m);
+    };
+    window.accueil = function () { const r = accueilOrig.apply(this, arguments); compter(); return r; };
+    if (!admin) window.cartoSignaler = function () { const m = $('message'); if (m) m.textContent = 'Accès en lecture seule.'; };
+    compter();
+  }
+  function tuile(mode, img, badge) {
+    const b = el('button'); b.type = 'button'; b.onclick = () => ouvrir(mode);
+    const i = el('img'); i.src = img; i.alt = ''; b.append(i);
+    const s = el('span', TITRES[mode]); const n = el('b', '', 'mvBadge'); n.id = badge; n.hidden = true; s.append(n); b.append(s);
+    return b;
+  }
+  async function compter() {
+    try {
+      const obs = await api('listerObservations');
+      const n = obs.filter(o => o.statut !== 'Traitée').length;
+      const b = $('mvBadgeObs'); if (b) { b.textContent = n; b.hidden = !n; }
+    } catch (e) {}
+    if (!(moi && moi.role === 'admin')) return;
+    try {
+      const l = await api('aTraiter');
+      const n = l.filter(x => x.statut !== 'reference').length;
+      const b = $('mvBadgeActu'); if (b) { b.textContent = n; b.hidden = !n; }
+    } catch (e) {}
+  }
+  function ouvrirNouveau(m) {
+    try { mode = m; } catch (e) {}
+    $('home').hidden = true; $('panel').hidden = false;
+    ['form', 'list', 'carto', 'plateaux', 'suppressions', 'rapport'].forEach(id => { const x = $(id); if (x) x.hidden = true; });
+    $('title').textContent = TITRES[m]; $('title').style.textAlign = 'center';
+    $('message').textContent = '';
+    const box = $(NOUVEAUX[m]); box.hidden = false; box.replaceChildren();
+    window.scrollTo(0, 0);
+    if (m === 'Actualiser') return ecranActualiser(box);
+    if (m === 'Observations') return ecranObservations(box);
+    if (m === 'Acces') return ecranAcces(box);
+  }
+  const fmt = iso => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return String(iso); return d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+  const note = t => { $('message').textContent = t || ''; };
+
+  // ---------------------------------------------------------------- photos (cache mémoire)
+  const photos = new Map();
+  function photoImage(id) {
+    if (!photos.has(id)) photos.set(id, api('photo', [id], { delai: 60000 }).then(src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Photo illisible')); i.src = src; })).catch(e => { photos.delete(id); throw e; }));
+    return photos.get(id);
+  }
+  function vignette(img, focus, w, h, zoom) {   // aperçu zoomé centré sur l'étiquette
+    const c = el('canvas'); c.width = w * 2; c.height = h * 2; c.style.width = w + 'px'; c.style.height = h + 'px';
+    const g = c.getContext('2d'); const iw = img.naturalWidth, ih = img.naturalHeight;
+    const sw = iw / zoom, sh = sw * h / w; const f = focus || { x: 0.5, y: 0.2 };
+    const sx = Math.max(0, Math.min(iw - sw, f.x * iw - sw / 2)), sy = Math.max(0, Math.min(ih - sh, f.y * ih - sh / 2));
+    g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  // ---------------------------------------------------------------- écran Actualiser
+  const TYPES = { 'Posé': ['🍇', 'Nouveau compagnon'], 'Remplacé': ['🔄', 'Renouvellement'], 'Retiré': ['❌', 'Retrait'], 'Observation': ['📝', 'Observation'] };
+  let liste = [], focusManuel = {}, enCours = false;
+  async function ecranActualiser(box) {
+    box.append(el('p', 'Chargement des saisies…', 'muted'));
+    let dernier = null;
+    try { [liste, dernier] = await Promise.all([api('aTraiter'), api('dernierLot')]); }
+    catch (e) { box.replaceChildren(el('p', 'Impossible de charger : ' + e.message, 'mvErreur')); return; }
+    afficherActualiser(box, dernier);
+  }
+  function afficherActualiser(box, dernier) {
+    box.replaceChildren();
+    if (dernier && dernier.n) {
+      const d = el('div', null, 'mvDernier');
+      d.append(el('div', 'Dernière actualisation : ' + fmt(dernier.date) + ' · ' + dernier.n + ' action' + (dernier.n > 1 ? 's' : '')));
+      const det = el('details'); det.append(el('summary', 'Voir le détail'));
+      dernier.resumes.forEach(r => det.append(el('div', r, 'mvResume'))); d.append(det);
+      const b = el('button', '↩ Annuler cette actualisation', 'mvAnnuler');
+      b.onclick = () => confirmer(b, 'Confirmer l’annulation', async () => {
+        b.disabled = true; note('Annulation en cours…');
+        try {
+          const r = await api('annulerLot', [dernier.lot]);
+          await rechargerDonnees();
+          note('✓ Actualisation annulée (' + r.n + ' action' + (r.n > 1 ? 's' : '') + ')' + (r.conflits.length ? ' — ' + r.conflits.length + ' case(s) modifiée(s) depuis, laissée(s) telle(s) quelle(s).' : '.'));
+          ouvrir('Actualiser');
+        } catch (e) { b.disabled = false; note('Annulation impossible : ' + e.message); }
+      });
+      d.append(b); box.append(d);
+    }
+    const utiles = liste.filter(x => x.statut !== 'reference');
+    if (!utiles.length) { box.append(el('p', 'Rien à actualiser : toutes les photos sont rangées. 👍', 'mvVide')); return; }
+    const prets = utiles.filter(x => x.statut === 'pret').length;
+    box.append(el('p', utiles.length + ' saisie' + (utiles.length > 1 ? 's' : '') + ' à ranger. Vérifie, corrige si besoin (touche la photo pour viser l’étiquette), puis Actualiser.', 'muted'));
+    const ul = el('div', null, 'mvListe'); box.append(ul);
+    utiles.forEach(it => ul.append(carteSaisie(it)));
+    const barre = el('div', null, 'mvBarre');
+    const go = el('button', 'Actualiser (' + prets + ')', 'primary mvGo'); go.disabled = !prets;
+    go.onclick = () => lancerActualisation(box);
+    barre.append(go); box.append(barre);
+  }
+  function confirmer(b, texte, action) {
+    if (b.dataset.confirme) { delete b.dataset.confirme; return action(); }
+    const avant = b.textContent; b.dataset.confirme = '1'; b.textContent = texte + ' ?'; b.classList.add('mvConfirme');
+    setTimeout(() => { if (b.dataset.confirme) { delete b.dataset.confirme; b.textContent = avant; b.classList.remove('mvConfirme'); } }, 4000);
+  }
+  function carteSaisie(it) {
+    const c = el('div', null, 'mvSaisie ' + (it.statut === 'pret' ? 'mvPret' : 'mvACompleter'));
+    const ph = el('div', null, 'mvPhoto'); ph.append(el('span', '…', 'muted'));
+    c.append(ph);
+    const corps = el('div', null, 'mvCorps'); c.append(corps);
+    const t = it.type === 'Fabrication' ? ['🖨', 'Étiquette imprimée'] : (TYPES[it.action] || ['•', it.action]);
+    const tete = el('div', null, 'mvTete');
+    if (it.type === 'Terrain') {
+      const sel = el('select'); Object.keys(TYPES).forEach(k => sel.add(new Option(TYPES[k][0] + ' ' + TYPES[k][1], k)));
+      sel.value = it.action; sel.onchange = () => modifier(it, { action: sel.value });
+      tete.append(sel);
+    } else tete.append(el('b', t[0] + ' ' + t[1]));
+    tete.append(el('span', fmt(it.date), 'muted'));
+    corps.append(tete);
+    if (it.type === 'Terrain') {
+      const l = el('label', 'Cep'); const cep = el('input'); cep.inputMode = 'numeric'; cep.maxLength = 4; cep.value = it.cep || ''; cep.placeholder = '3401';
+      cep.onchange = () => modifier(it, { cep: cep.value.trim() });
+      l.append(cep); if (it.nomCep) l.append(el('small', ' ' + it.nomCep, 'muted')); corps.append(l);
+    }
+    if (it.type === 'Fabrication' || TYPES[it.action] && it.action !== 'Observation') {
+      const l = el('label', it.type === 'Fabrication' ? 'Étiquette' : 'Demande');
+      const s = el('select'); s.add(new Option('— à choisir —', ''));
+      (it.choix || []).forEach(x => s.add(new Option(x.nom + (x.cep ? ' · ' + x.cep : '') + ' (' + x.id + ')', x.id)));
+      if (it.demande && !(it.choix || []).some(x => x.id === it.demande)) s.add(new Option((it.nomDemande || it.demande) + ' (' + it.demande + ')', it.demande));
+      s.value = it.demande || ''; s.onchange = () => modifier(it, { demande: s.value });
+      l.append(s); corps.append(l);
+    }
+    const n = el('textarea'); n.rows = 2; n.value = it.note || ''; n.placeholder = 'Dictée';
+    n.onchange = () => modifier(it, { note: n.value });
+    corps.append(n);
+    corps.append(el('div', it.statut === 'pret' ? '✓ Prêt' : '⚠ ' + it.raison, it.statut === 'pret' ? 'mvOk' : 'mvAttention'));
+    const sup = el('button', '🗑 Supprimer cette saisie', 'mvSuppr');
+    sup.onclick = () => confirmer(sup, 'Supprimer vraiment', async () => {
+      sup.disabled = true;
+      try { await api('supprimerCapture', [it.token]); liste = liste.filter(x => x.token !== it.token); c.remove(); note('Saisie supprimée (photo dans la corbeille du Drive pendant 30 jours).'); compter(); }
+      catch (e) { sup.disabled = false; note('Suppression impossible : ' + e.message); }
+    });
+    corps.append(sup);
+    // photo + repérage de l'étiquette
+    if (it.photoId) photoImage(it.photoId).then(img => {
+      const auto = it.type === 'Terrain' && it.action !== 'Retiré' ? (window.mvTrouverEtiquette ? mvTrouverEtiquette(img) : null) : null;
+      it._auto = auto;
+      const dessiner = () => {
+        const f = focusManuel[it.token] || auto || { x: 0.5, y: 0.22 };
+        const v = vignette(img, f, 96, 124, it.type === 'Fabrication' ? 1 : 3);
+        v.title = 'Toucher pour viser l’étiquette';
+        v.onclick = () => viser(img, f, nf => { focusManuel[it.token] = nf; dessiner(); });
+        ph.replaceChildren(v);
+        if (it.type === 'Terrain' && it.action !== 'Retiré' && it.action !== 'Observation') ph.append(el('small', focusManuel[it.token] ? 'visé à la main' : auto ? 'étiquette repérée' : 'à viser', auto || focusManuel[it.token] ? 'mvOk' : 'mvAttention'));
+      };
+      dessiner();
+    }).catch(e => { ph.replaceChildren(el('small', 'photo indisponible', 'mvAttention')); });
+    return c;
+  }
+  let modifEnCours = Promise.resolve();
+  function modifier(it, champs) {
+    note('Enregistrement de la correction…');
+    modifEnCours = modifEnCours.then(async () => {
+      try {
+        await api('modifierCapture', [it.token, champs]);
+        liste = await api('aTraiter');
+        note('✓ Correction enregistrée.');
+        const box = $('mvActu'); if (!box.hidden && !enCours) { const y = window.scrollY; afficherActualiser(box, null); window.scrollTo(0, y); }
+      } catch (e) { note('Correction non enregistrée : ' + e.message); }
+    });
+  }
+  function viser(img, f, fini) {
+    let d = $('mvViser');
+    if (!d) { d = el('dialog'); d.id = 'mvViser'; d.className = 'mvViser'; document.body.append(d); }
+    d.replaceChildren();
+    d.append(el('p', 'Touche le centre de l’étiquette.', 'muted'));
+    const wrap = el('div', null, 'mvViserImg'); const c = el('canvas');
+    const W = Math.min(window.innerWidth - 40, 520), H = Math.round(W * img.naturalHeight / img.naturalWidth);
+    c.width = W; c.height = H; c.style.width = W + 'px'; c.style.height = H + 'px';
+    const g = c.getContext('2d');
+    const rendu = p => { g.drawImage(img, 0, 0, W, H); g.strokeStyle = '#ffd34d'; g.lineWidth = 3; g.beginPath(); g.arc(p.x * W, p.y * H, 18, 0, 7); g.stroke(); };
+    let cur = f; rendu(cur);
+    c.onclick = e => { const r = c.getBoundingClientRect(); cur = { x: +((e.clientX - r.left) / r.width).toFixed(3), y: +((e.clientY - r.top) / r.height).toFixed(3) }; rendu(cur); };
+    wrap.append(c); d.append(wrap);
+    const ok = el('button', 'Valider', 'primary'); ok.onclick = () => { d.close(); fini(cur); };
+    const non = el('button', 'Annuler'); non.onclick = () => d.close();
+    const bt = el('div', null, 'mvBoutons'); bt.append(non, ok); d.append(bt);
+    d.showModal();
+  }
+  async function lancerActualisation(box) {
+    if (enCours) return;
+    enCours = true; note('');
+    const a = liste.filter(x => x.statut === 'pret' || x.statut === 'reference');
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const lot = 'L' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+    box.replaceChildren();
+    const prog = el('div', null, 'mvProg'); box.append(prog);
+    const titre = el('p', 'Actualisation en cours… ne quitte pas cet écran.', 'mvEnCours'); prog.append(titre);
+    const res = el('div'); prog.append(res);
+    const patches = []; let ok = 0, ko = 0;
+    for (let i = 0; i < a.length; i++) {
+      const it = a[i];
+      const ligne = el('div', '⏳ ' + (i + 1) + '/' + a.length + ' — ' + ((TYPES[it.action] || [, it.type === 'Fabrication' ? 'Étiquette imprimée' : it.action])[1]) + (it.cep ? ' ' + it.cep : ''), 'mvLigne');
+      res.append(ligne);
+      try {
+        const p = { lot, token: it.token, action: it.action, cep: it.cep, demande: it.demande, note: it.note };
+        if (it.photoId && it.type === 'Terrain' && (it.action === 'Posé' || it.action === 'Remplacé')) {
+          const img = await photoImage(it.photoId);
+          const f = focusManuel[it.token] || it._auto || (window.mvTrouverEtiquette && mvTrouverEtiquette(img)) || { x: 0.5, y: 0.22 };
+          p.focus = [f.x, f.y];
+          if (it.action === 'Posé' && it.actionDemande === 'Création') {
+            ligne.textContent = '🎨 ' + (i + 1) + '/' + a.length + ' — carte pour ' + (it.nomDemande || '') + '…';
+            p.carte = await mvDessinerCarte({ cep: it.cep, nom: it.nomDemande || '', photo: img, focus: f });
+          }
+        }
+        const r = await api('appliquer', [p], { delai: 120000 });
+        (r.patches || []).forEach(x => patches.push(x));
+        ligne.textContent = '✓ ' + (r.resume || 'Rangé'); ligne.className = 'mvLigne mvOk'; ok++;
+      } catch (e) { ligne.textContent = '⚠ ' + (it.cep || '') + ' — ' + e.message; ligne.className = 'mvLigne mvAttention'; ko++; }
+    }
+    try {
+      if (ok) { titre.textContent = 'Mise à jour des cartes et des statistiques…'; await api('finaliserLot', [lot, patches], { delai: 120000 }); await rechargerDonnees(); }
+      titre.textContent = ok + ' saisie' + (ok > 1 ? 's' : '') + ' rangée' + (ok > 1 ? 's' : '') + (ko ? ' · ' + ko + ' en erreur (restent dans la liste)' : '') + '.';
+    } catch (e) { titre.textContent = 'Saisies rangées, mais mise à jour des cartes impossible : ' + e.message; }
+    titre.className = ko ? 'mvAttention' : 'mvOk';
+    enCours = false; focusManuel = {};
+    const fin = el('div', null, 'mvBoutons');
+    const ret = el('button', 'Revoir la liste'); ret.onclick = () => ouvrir('Actualiser');
+    const rap = el('button', 'Ouvrir le Rapport', 'primary'); rap.onclick = () => ouvrir('Rapport');
+    fin.append(ret, rap); prog.append(fin);
+    compter();
+  }
+
+  // ---------------------------------------------------------------- écran Observations
+  async function ecranObservations(box) {
+    box.append(el('p', 'Chargement…', 'muted'));
+    let l;
+    try { l = await api('listerObservations'); } catch (e) { box.replaceChildren(el('p', 'Impossible de charger : ' + e.message, 'mvErreur')); return; }
+    afficherObservations(box, l);
+  }
+  function afficherObservations(box, l) {
+    box.replaceChildren();
+    const admin = moi && moi.role === 'admin';
+    const afaire = l.filter(o => o.statut !== 'Traitée'), faites = l.filter(o => o.statut === 'Traitée');
+    if (!afaire.length) box.append(el('p', 'Aucune observation en attente. 👍', 'mvVide'));
+    const ul = el('div', null, 'mvListe'); box.append(ul);
+    afaire.forEach(o => ul.append(carteObs(o, admin, box)));
+    if (faites.length) {
+      const det = el('details', null, 'mvFaites'); det.append(el('summary', 'Déjà traitées (' + faites.length + ')'));
+      faites.forEach(o => det.append(carteObs(o, admin, box)));
+      box.append(det);
+    }
+  }
+  function carteObs(o, admin, box) {
+    const c = el('div', null, 'mvSaisie mvObs' + (o.statut === 'Traitée' ? ' mvTraitee' : ''));
+    const ph = el('div', null, 'mvPhoto'); c.append(ph);
+    if (o.photo) {
+      const i = el('img'); i.alt = ''; i.loading = 'lazy'; i.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(o.photo) + '&sz=w400';
+      i.onerror = () => { photoImage(o.photo).then(img => { i.src = img.src; }).catch(() => { i.replaceWith(el('small', 'photo indisponible', 'muted')); }); i.onerror = null; };
+      i.onclick = () => { try { voirImage(o.photo, 'Observation ' + (o.cep || ''), ''); } catch (e) {} };
+      ph.append(i);
+    }
+    const corps = el('div', null, 'mvCorps'); c.append(corps);
+    const t = el('div', null, 'mvTete'); t.append(el('b', o.cep ? 'Cep ' + o.cep : 'Sans cep')); t.append(el('span', fmt(o.date), 'muted')); corps.append(t);
+    corps.append(el('div', o.texte, 'mvTexte'));
+    if (o.statut === 'Traitée') corps.append(el('small', '✓ Traitée le ' + fmt(o.traitee), 'mvOk'));
+    if (admin) {
+      const b = el('button', o.statut === 'Traitée' ? 'Remettre à traiter' : '✓ Traitée', o.statut === 'Traitée' ? 'mvLien' : 'primary');
+      b.onclick = async () => {
+        b.disabled = true;
+        try { const l = await api('marquerObservation', [o.id, o.statut !== 'Traitée']); afficherObservations(box, l); compter(); }
+        catch (e) { b.disabled = false; note('Impossible : ' + e.message); }
+      };
+      corps.append(b);
+    }
+    return c;
+  }
+
+  // ---------------------------------------------------------------- écran Accès (administrateur)
+  async function ecranAcces(box) {
+    box.append(el('p', 'Chargement…', 'muted'));
+    try { afficherAcces(box, await api('listerAcces')); } catch (e) { box.replaceChildren(el('p', 'Impossible de charger : ' + e.message, 'mvErreur')); }
+  }
+  function afficherAcces(box, l) {
+    box.replaceChildren();
+    box.append(el('p', 'Seules ces adresses Google peuvent ouvrir l’appli. « Lecture seule » : consulter (Rechercher, Cartographie, Observations), sans rien modifier.', 'muted'));
+    const ul = el('div', null, 'mvListe'); box.append(ul);
+    l.forEach(x => {
+      const r = el('div', null, 'mvAccesLigne');
+      r.append(el('span', x.email, 'mvEmail'));
+      r.append(el('span', x.role === 'admin' ? 'Administrateur' : 'Lecture seule', 'mvRole'));
+      if (!x.fixe) {
+        const b = el('button', 'Retirer', 'mvLien');
+        b.onclick = () => confirmer(b, 'Retirer l’accès', async () => { try { afficherAcces(box, await api('changerAcces', [x.email, ''])); } catch (e) { note(e.message); } });
+        r.append(b);
+      } else r.append(el('small', 'compte de l’association', 'muted'));
+      ul.append(r);
+    });
+    const f = el('div', null, 'mvAjout');
+    const i = el('input'); i.type = 'email'; i.placeholder = 'adresse@gmail.com'; i.autocomplete = 'off';
+    const s = el('select'); s.add(new Option('Lecture seule', 'lecture')); s.add(new Option('Administrateur', 'admin'));
+    const b = el('button', 'Ajouter', 'primary');
+    b.onclick = async () => { b.disabled = true; try { afficherAcces(box, await api('changerAcces', [i.value.trim(), s.value])); note('✓ Accès ajouté.'); } catch (e) { b.disabled = false; note(e.message); } };
+    f.append(i, s, b); box.append(el('h3', 'Ajouter une adresse')); box.append(f);
+  }
+
+  // ---------------------------------------------------------------- service worker (plein écran Android, démarrage rapide)
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer); else demarrer();
+})();

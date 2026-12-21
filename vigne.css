@@ -1,0 +1,45 @@
+/* Ma Vigne — écrans ajoutés (connexion, Actualiser, Observations, Accès), charte bordeaux / crème / doré */
+.mvConnexion{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,#6d0f22,#3f0713);padding:24px}
+.mvCarte{background:#fffaf1;border:2px solid #c9a35b;border-radius:22px;padding:28px 22px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 30px #0006}
+.mvCarte h1{font-family:Georgia,serif;color:#6d0f22;font-size:24px;letter-spacing:.06em;margin:0 0 6px}
+.mvDevise{color:#a07a3a;font-style:italic;margin-bottom:18px}
+#mvBouton{display:flex;justify-content:center;min-height:44px;margin:14px 0}
+.mvErreur{color:#a01c2c;font-weight:600}
+body.mvLecture .mvAdminSeul{display:none!important}
+.homeGrid .mvBadge{display:inline-block;margin-left:6px;min-width:22px;padding:1px 7px;border-radius:12px;background:#6d0f22;color:#fff;font-size:.6em;vertical-align:middle}
+.homeGrid .mvBadge[hidden]{display:none}
+.mvPied{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;align-items:center;padding:10px 12px 22px;color:#7a5a3a;font-size:13px}
+button.mvLien{background:none;border:0;padding:4px 2px;color:#6d0f22;text-decoration:underline;font-size:inherit;font-weight:600;min-height:0}
+.mvListe{display:flex;flex-direction:column;gap:12px;margin:10px 0}
+.mvSaisie{display:flex;gap:10px;border:1.5px solid #d6b98c;border-radius:14px;padding:10px;background:#fffaf1}
+.mvSaisie.mvACompleter{border-color:#c62f3a;background:#fff6f3}
+.mvPhoto{flex:0 0 96px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.mvPhoto canvas,.mvPhoto img{border-radius:10px;border:1px solid #d6b98c;cursor:pointer;width:96px;height:124px;object-fit:cover;background:#eee}
+.mvPhoto small{font-size:11px;text-align:center}
+.mvCorps{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.mvTete{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.mvTete select{font-weight:700;padding:6px;max-width:100%}
+.mvCorps label{display:flex;flex-direction:column;font-size:13px;font-weight:700;color:#6d0f22;margin:0}
+.mvCorps input,.mvCorps select,.mvCorps textarea{font:inherit;font-weight:400;padding:8px;border:1px solid #d6b98c;border-radius:8px;background:#fff;width:100%}
+.mvCorps input{max-width:110px;font-size:18px;font-weight:700}
+.mvOk{color:#2f6b3a;font-weight:600}
+.mvAttention{color:#a01c2c;font-weight:600}
+button.mvSuppr{align-self:flex-start;background:none;border:1px solid #d6b98c;color:#7a5a3a;padding:6px 10px;font-size:13px;border-radius:8px;min-height:0}
+button.mvConfirme{background:#a01c2c!important;color:#fff!important;border-color:#a01c2c!important}
+.mvBarre{position:sticky;bottom:0;padding:10px 0;background:linear-gradient(transparent,#fffdfa 30%)}
+button.mvGo{width:100%;font-size:20px;padding:16px}
+.mvDernier{border:1.5px solid #c9a35b;border-radius:12px;padding:10px;margin-bottom:12px;background:#f7efe3}
+.mvDernier details{margin:6px 0;font-size:14px}.mvResume{padding:2px 0}
+button.mvAnnuler{width:100%;margin-top:6px}
+.mvVide{text-align:center;font-size:18px;padding:24px 0}
+.mvProg .mvLigne{padding:6px 0;border-bottom:1px solid #eadcc4}
+.mvEnCours{font-weight:700;color:#6d0f22}
+.mvBoutons{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}.mvBoutons button{flex:1}
+.mvViser{border:0;border-radius:16px;padding:14px;max-width:96vw}.mvViser::backdrop{background:#000a}
+.mvViserImg canvas{display:block;margin:auto;border-radius:10px;touch-action:manipulation}
+.mvObs .mvTexte{font-size:17px}
+.mvTraitee{opacity:.75}
+.mvFaites{margin-top:14px}.mvFaites summary{font-weight:700;color:#6d0f22;padding:8px 0}
+.mvAccesLigne{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;border-bottom:1px solid #eadcc4;padding:8px 0}
+.mvEmail{font-weight:700;word-break:break-all}.mvRole{color:#7a5a3a}
+.mvAjout{display:flex;flex-wrap:wrap;gap:8px}.mvAjout input{flex:1 1 220px;padding:10px;font:inherit}.mvAjout select{padding:10px}
