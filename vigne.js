@@ -205,6 +205,15 @@
     };
     // Nouvelle photo d'étiquette : si la liste montre encore une étiquette déjà photographiée, on la vide.
     try { $('photo').addEventListener('change', () => { const sel = $('fabDemande'); if (mode === 'Fabrication' && sel && faites.has(sel.value)) { sel.value = ''; } }, true); } catch (e) {}
+    // Cartes Corinne « envoyées » : gardé dans le fichier de données partagé (et plus seulement dans ce téléphone).
+    const marquerOrig = window.marquerCartes;
+    if (typeof marquerOrig === 'function') window.marquerCartes = function (ids, v) {
+      const r = marquerOrig.apply(this, arguments);
+      const val = v ? String(v).slice(0, 10) : null;
+      try { (ids || []).forEach(id => { report.forEach(x => { if (x.id === id) x.envoye = val; }); }); } catch (e) {}
+      if (admin && ids && ids.length) api('majDonnees', [ids.map(id => ({ op: 'envoye', id: id, v: val }))]).catch(() => {});
+      return r;
+    };
     const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
     window.ouvrir = function (m) {
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
