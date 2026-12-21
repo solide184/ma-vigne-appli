@@ -386,7 +386,7 @@ setTimeout(majChoixInt,300);
 setTimeout(fileReprendre,1500);
 function photoSuivante(){busy=false;$('next').hidden=true;$('next').onclick=suivante;$('send').disabled=false;verrouiller(false);try{window.scrollTo(0,0);}catch(e){}msg('Nouvelle intervention : choisis l’étiquette si besoin, prends la photo, puis Enregistrer.');try{$('photo').click();}catch(e){}}
 
-try{const v=document.createElement('div');v.textContent='version GitHub 21/12 (essai)';v.style.cssText='text-align:center;font-size:12px;color:#999;margin:16px 0';document.body.append(v);}catch(e){}
+try{const v=document.createElement('div');v.textContent='version GitHub 21/12 19:25';v.style.cssText='text-align:center;font-size:12px;color:#999;margin:16px 0';document.body.append(v);}catch(e){}
 
 function afficherSyntheses(){const out=$('syntheseList');if(!out)return;out.replaceChildren();let xs=[];try{xs=JSON.parse($('synthese-data').textContent);}catch(e){}for(const x of xs){const c=document.createElement('div');c.className='reportcard';const t=document.createElement('strong');t.textContent=x.titre;c.append(t);const img=document.createElement('img');img.src=x.image;img.alt=x.titre;c.append(img);const b=document.createElement('button');b.className='primary';b.textContent='Partager la synthèse';b.onclick=async()=>{try{const bytes=Uint8Array.from(atob(x.image.split(',')[1]),ch=>ch.charCodeAt(0)),files=[new File([bytes],x.filename,{type:'image/jpeg'})];if(navigator.share&&navigator.canShare?.({files})){await navigator.share({files,title:x.titre});}else{const a=document.createElement('a');a.href=x.image;a.download=x.filename;a.click();}}catch(e){}};c.append(b);out.append(c);}}
 

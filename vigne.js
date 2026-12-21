@@ -187,6 +187,22 @@
     const q = el('button', 'Se déconnecter', 'mvLien'); q.onclick = seDeconnecter; pied.append(q);
     const home = $('home'); home && home.append(pied);
     // ouvrir / accueil
+    // Étiquettes imprimées : après chaque photo, l'étiquette déjà photographiée sort de la liste et
+    // le choix repart à zéro (sinon la photo suivante partait sur l'étiquette précédente).
+    const suivanteOrig = window.suivante, faites = new Set();
+    if (typeof suivanteOrig === 'function') window.suivante = function () {
+      const sel = $('fabDemande'), avant = sel && sel.value;
+      const r = suivanteOrig.apply(this, arguments);
+      try {
+        if (mode === 'Fabrication' && sel) {
+          if (avant && avant !== '?') faites.add(avant);
+          [...sel.options].forEach(o => { if (faites.has(o.value)) o.remove(); });
+          sel.value = '';
+          note('Photo enregistrée. Choisis maintenant la prochaine étiquette dans la liste avant d’enregistrer.');
+        }
+      } catch (e) {}
+      return r;
+    };
     const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
     window.ouvrir = function (m) {
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
