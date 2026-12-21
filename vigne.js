@@ -567,7 +567,7 @@
     const img = new Image(); img.alt = 'Photo entière'; img.draggable = false;
     const croix = el('span', null, 'mvRecCroix');
     const cadreImg = el('div', null, 'mvRecIn'); cadreImg.append(img, croix); zone.append(cadreImg); dlg.append(zone);
-    dlg.append(el('div', 'Aperçu dans la fiche', 'mvRecT'));
+    dlg.append(el('div', 'Aperçu dans la fiche : fais glisser la photo du doigt, pince pour zoomer', 'mvRecT'));
     const ap = el('div', null, 'mvRecApercu'); dlg.append(ap);
     const zb = el('div', null, 'mvRecZoom');
     const moins = el('button', '−'), plus = el('button', '+'), zl = el('span');
@@ -595,6 +595,31 @@
       py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
       maj();
     };
+    // Glisser l'aperçu au doigt pour déplacer la photo, pincer pour zoomer.
+    const doigts = new Map(); let ref = null;
+    const etatRef = () => {
+      const pts = [...doigts.values()];
+      const bs = String(ap.style.backgroundSize || '').split(' ').map(parseFloat);
+      ref = { pts: pts.map(q => ({ x: q.x, y: q.y })), px, py, zm, W: bs[0] || ap.clientWidth, H: bs[1] || ap.clientHeight,
+        dist: pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0 };
+    };
+    ap.addEventListener('pointerdown', e => { e.preventDefault(); try { ap.setPointerCapture(e.pointerId); } catch (_) {} doigts.set(e.pointerId, { x: e.clientX, y: e.clientY }); etatRef(); });
+    ap.addEventListener('pointermove', e => {
+      if (!doigts.has(e.pointerId) || !ref) return;
+      doigts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const pts = [...doigts.values()];
+      if (pts.length > 1 && ref.dist) {
+        const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        zm = Math.min(3, Math.max(0.4, ref.zm * d / ref.dist));
+      } else {
+        const p0 = ref.pts[0];
+        px = Math.min(1, Math.max(0, ref.px - (e.clientX - p0.x) / ref.W));
+        py = Math.min(1, Math.max(0, ref.py - (e.clientY - p0.y) / ref.H));
+      }
+      maj();
+    });
+    const lacher = e => { doigts.delete(e.pointerId); if (doigts.size) etatRef(); else ref = null; };
+    ap.addEventListener('pointerup', lacher); ap.addEventListener('pointercancel', lacher);
     moins.onclick = () => { zm = Math.max(0.4, Math.round((zm - 0.2) * 10) / 10); maj(); };
     plus.onclick = () => { zm = Math.min(3, Math.round((zm + 0.2) * 10) / 10); maj(); };
     ann.onclick = () => dlg.close();
