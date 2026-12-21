@@ -203,6 +203,8 @@
       } catch (e) {}
       return r;
     };
+    // Nouvelle photo d'étiquette : si la liste montre encore une étiquette déjà photographiée, on la vide.
+    try { $('photo').addEventListener('change', () => { const sel = $('fabDemande'); if (mode === 'Fabrication' && sel && faites.has(sel.value)) { sel.value = ''; } }, true); } catch (e) {}
     const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
     window.ouvrir = function (m) {
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
@@ -510,7 +512,7 @@
   }
 
   // ---------------------------------------------------------------- service worker (plein écran Android, démarrage rapide)
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', demarrer); else demarrer();
 })();
