@@ -214,6 +214,7 @@
       if (admin && ids && ids.length) api('majDonnees', [ids.map(id => ({ op: 'envoye', id: id, v: val }))]).catch(() => {});
       return r;
     };
+    try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
     const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
     window.ouvrir = function (m) {
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
@@ -518,6 +519,166 @@
     const b = el('button', 'Ajouter', 'primary');
     b.onclick = async () => { b.disabled = true; try { afficherAcces(box, await api('changerAcces', [i.value.trim(), s.value])); note('✓ Accès ajouté.'); } catch (e) { b.disabled = false; note(e.message); } };
     f.append(i, s, b); box.append(el('h3', 'Ajouter une adresse')); box.append(f);
+  }
+
+
+  // ---------------------------------------------------------------- fiche du cep : recadrage manuel + historique daté
+  const frDate = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  const cleNomMv = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  const histCache = {};
+  const FOC = () => { try { return CARTO_FOCUS; } catch (e) { return (window.__D && window.__D.CARTO_FOCUS) || {}; } };
+  const PDATES = () => { try { return PHOTO_DATES; } catch (e) { return (window.__D && window.__D.PHOTO_DATES) || {}; } };
+  function installerFiche(admin) {
+    // Cadrage : CARTO_FOCUS[id] = [x, y] ou [x, y, zoom] (zoom choisi à la main, 1 = normal).
+    const cadrerOrig = window.cartoCadrer;
+    if (typeof cadrerOrig === 'function') window.cartoCadrer = function (elx, url, id, zoom, img) {
+      const fp = FOC()[id];
+      const m = fp && fp.length > 2 && Number(fp[2]) > 0 ? Number(fp[2]) : 1;
+      return cadrerOrig.call(this, elx, url, id, zoom * m, img);
+    };
+    const ficheOrig = window.cartoFiche;
+    if (typeof ficheOrig !== 'function') return;
+    window.cartoFiche = function (f) {
+      const r = ficheOrig.apply(this, arguments);
+      const d = $('cartoFiche'); if (!d || !f) return r;
+      try {
+        const fig = d.querySelector('figure.cfPhoto:not(.cfFab)');
+        const id = typeof cartoPhotoCep === 'function' ? cartoPhotoCep(f) : '';
+        if (admin && fig && id) {
+          const b = el('button', '✂ Recadrer la photo', 'mvRecBtn'); b.type = 'button';
+          b.onclick = e => { e.stopPropagation(); ouvrirRecadrage(f, id); };
+          fig.append(b);
+        }
+      } catch (e) {}
+      try { historiqueFiche(d, f); } catch (e) { console.warn('historique', e); }
+      return r;
+    };
+  }
+
+  function ouvrirRecadrage(f, id) {
+    let dlg = $('mvRecadre');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mvRecadre'; document.body.append(dlg); }
+    dlg.replaceChildren();
+    const fp0 = FOC()[id] || [.53, .11];
+    let px = Number(fp0[0]), py = Number(fp0[1]), zm = fp0.length > 2 ? Number(fp0[2]) : 1;
+    dlg.append(el('h3', 'Recadrer la photo du cep ' + f.cep));
+    dlg.append(el('p', 'Touche l’étiquette sur la photo : elle sera au centre. Puis règle le zoom.', 'muted'));
+    const zone = el('div', null, 'mvRecZone');
+    const img = new Image(); img.alt = 'Photo entière'; img.draggable = false;
+    const croix = el('span', null, 'mvRecCroix');
+    const cadreImg = el('div', null, 'mvRecIn'); cadreImg.append(img, croix); zone.append(cadreImg); dlg.append(zone);
+    dlg.append(el('div', 'Aperçu dans la fiche', 'mvRecT'));
+    const ap = el('div', null, 'mvRecApercu'); dlg.append(ap);
+    const zb = el('div', null, 'mvRecZoom');
+    const moins = el('button', '−'), plus = el('button', '+'), zl = el('span');
+    moins.type = plus.type = 'button';
+    zb.append(moins, zl, plus); dlg.append(zb);
+    const act = el('div', null, 'mvRecAct');
+    const ann = el('button', 'Annuler'), ok = el('button', 'Enregistrer le cadrage', 'primary');
+    ann.type = ok.type = 'button';
+    act.append(ann, ok); dlg.append(act);
+    const msg = el('p', '', 'muted'); dlg.append(msg);
+    const url = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w1000';
+    const maj = () => {
+      croix.style.left = (px * 100) + '%'; croix.style.top = (py * 100) + '%';
+      zl.textContent = 'Zoom ×' + zm.toFixed(1).replace('.', ',');
+      const sauve = FOC()[id];
+      FOC()[id] = [px, py, zm];
+      try { window.cartoCadrer(ap, url, id, 3, img); } finally { if (sauve) FOC()[id] = sauve; else delete FOC()[id]; }
+    };
+    img.onload = maj;
+    img.onerror = () => { msg.textContent = 'Photo indisponible ici.'; };
+    img.src = url;
+    cadreImg.onclick = e => {
+      const r = img.getBoundingClientRect();
+      px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+      maj();
+    };
+    moins.onclick = () => { zm = Math.max(0.4, Math.round((zm - 0.2) * 10) / 10); maj(); };
+    plus.onclick = () => { zm = Math.min(3, Math.round((zm + 0.2) * 10) / 10); maj(); };
+    ann.onclick = () => dlg.close();
+    ok.onclick = async () => {
+      ok.disabled = true; msg.textContent = 'Enregistrement…';
+      const v = [Math.round(px * 1000) / 1000, Math.round(py * 1000) / 1000, zm];
+      try {
+        await api('majDonnees', [[{ op: 'focus', id: id, v: v }]]);
+        FOC()[id] = v;
+        try { const dd = JSON.parse(LS.get('mv_donnees') || 'null'); if (dd) { (dd.CARTO_FOCUS = dd.CARTO_FOCUS || {})[id] = v; LS.set('mv_donnees', JSON.stringify(dd)); } } catch (e) {}
+        dlg.close();
+        window.cartoFiche(f);
+      } catch (e) { ok.disabled = false; msg.textContent = 'Non enregistré : ' + e.message; }
+    };
+    if (!dlg.open) dlg.showModal();
+  }
+
+  const LIB = {
+    'Posé': ['🏷', 'Étiquette posée'], 'Remplacé': ['🔁', 'Étiquette renouvelée'], 'Retiré': ['✕', 'Étiquette retirée'],
+    'Imprimée': ['🖨', 'Étiquette imprimée'], 'Demande': ['✉', 'Demande']
+  };
+  async function historiqueFiche(d, f) {
+    const h = d.querySelector('.cfHist'); if (!h) return;
+    const cep = f.cep;
+    let r = histCache[cep];
+    if (!r) {
+      const att = el('p', 'Chargement de l’historique…', 'muted mvHistAtt'); h.append(att);
+      try { r = histCache[cep] = await api('historique', [cep]); } catch (e) { att.remove(); return; }
+      att.remove();
+      if (!d.open || CARTO.cep !== cep) return;
+    }
+    const ev = [];
+    (r.ev || []).forEach(x => {
+      if (x.type === 'En cours') return;
+      const l = LIB[x.type] || ['•', x.type];
+      let t = l[1];
+      if (x.type === 'Demande') t += ' : ' + String(x.action || '').toLowerCase();
+      let sous = x.nom || '';
+      if (x.format && /ancien/i.test(x.format)) sous += ' · ancien format';
+      if (x.id) sous += ' (' + x.id + ')';
+      ev.push({ date: x.date, ico: l[0], t: t, sous: sous, type: x.type, nom: x.nom });
+    });
+    const pd = PDATES()[cep];
+    if (pd) { const p = String(pd).split('|'); ev.push({ date: p[0], ico: '📷', t: 'Photo prise le ' + frDate(p[0]), sous: p[1] ? 'Photo de contrôle sur place' : 'Photo sur place (photos Amazon)', type: 'Photo' }); }
+    if (r.source) ev.push({ date: '2026-11-15', ico: '📋', t: 'Sur la liste du registre', sous: r.source, type: 'Liste', nom: r.source });
+    const RANG = { Liste: 0, Photo: 1, Demande: 2, 'Imprimée': 3, 'Posé': 4, 'Remplacé': 4, 'Retiré': 5 };
+    ev.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (RANG[a.type] || 0) - (RANG[b.type] || 0));
+    // Parrains successifs, dans l'ordre
+    const parr = [];
+    ev.forEach(x => {
+      const cur = parr[parr.length - 1], ouvert = cur && !cur.fin;
+      if ((x.type === 'Posé' || x.type === 'Remplacé' || x.type === 'Liste') && x.nom) {
+        if (ouvert && cleNomMv(cur.nom) === cleNomMv(x.nom)) return;
+        if (ouvert && x.type !== 'Liste') cur.fin = x.date;
+        if (ouvert && x.type === 'Liste') return;
+        parr.push({ nom: x.nom, debut: x.date, depuisListe: x.type === 'Liste' });
+      } else if (x.type === 'Retiré' && ouvert) cur.fin = x.date || '?';
+    });
+    h.replaceChildren(el('h4', 'Historique'));
+    const encours = (r.ev || []).filter(x => x.type === 'En cours');
+    encours.forEach(x => { const p = el('div', null, 'mvHistEnCours'); p.append(el('b', '⏳ En cours : ' + String(x.action || '').toLowerCase()), el('span', (x.nom || '') + ' · ' + (x.etat || '') + (x.id ? ' (' + x.id + ')' : ''))); h.append(p); });
+    if (parr.length) {
+      h.append(el('div', parr.length > 1 ? 'Parrains successifs' : 'Parrain', 'mvHistSous'));
+      const ul = el('div', null, 'mvParrains');
+      parr.forEach(p => {
+        const li = el('div', null, 'mvParrain' + (p.fin ? ' fini' : ''));
+        li.append(el('b', p.nom));
+        const deb = p.depuisListe ? 'avant le 15/11/2026' : (frDate(p.debut) || 'date inconnue');
+        const fin = frDate(p.fin) || 'date inconnue';
+        li.append(el('span', p.depuisListe ? 'déjà là ' + deb + (p.fin ? ', parti le ' + fin : '') : (p.fin ? 'du ' + deb + ' au ' + fin : 'depuis le ' + deb)));
+        ul.append(li);
+      });
+      h.append(ul);
+    }
+    h.append(el('div', 'Chronologie', 'mvHistSous'));
+    if (!ev.length) { h.append(el('p', 'Aucun événement enregistré sur ce cep.', 'muted')); return; }
+    const tl = el('div', null, 'mvChrono');
+    ev.slice().reverse().forEach(x => {
+      const li = el('div', null, 'mvEvt t_' + (x.type || '').replace(/[^A-Za-zé]/g, ''));
+      li.append(el('time', x.type === 'Liste' ? '15/11/2026' : (frDate(x.date) || '—')));
+      const c = el('div'); c.append(el('b', x.ico + ' ' + x.t)); if (x.sous) c.append(el('span', x.sous));
+      li.append(c); tl.append(li);
+    });
+    h.append(tl);
   }
 
   // ---------------------------------------------------------------- service worker (plein écran Android, démarrage rapide)
