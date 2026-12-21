@@ -18,7 +18,18 @@
   let moi = null; try { moi = JSON.parse(LS.get('mv_moi') || 'null'); } catch (e) {}
 
   // ---------------------------------------------------------------- API
+  // Petit cache des lectures du registre (45 s), vidé dès qu'une écriture part au serveur.
+  const LECTURES = ['demandes', 'inventaire', 'plateaux', 'nbAImprimer', 'donnees', 'moi', 'historique', 'imageCarte', 'listerObservations', 'listerAcces', 'aTraiter', 'dernierLot', 'photo'];
+  const CACHE = {};
+  function lecture(fn, args) {
+    const k = fn + JSON.stringify(args || []), c = CACHE[k];
+    if (c && Date.now() - c.t < 45000) return c.p;
+    const p = api(fn, args); CACHE[k] = { t: Date.now(), p: p };
+    p.catch(() => { delete CACHE[k]; });
+    return p;
+  }
   async function api(fn, args, opts) {
+    if (LECTURES.indexOf(fn) < 0) Object.keys(CACHE).forEach(k => delete CACHE[k]);
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), (opts && opts.delai) || 90000);
     let r;
@@ -49,7 +60,7 @@
       withFailureHandler(f) { ko = f; return o; },
       withUserObject() { return o; }
     };
-    FONCTIONS.forEach(n => { o[n] = (...a) => { api(n, a).then(r => ok(r), e => ko(e)); }; });
+    FONCTIONS.forEach(n => { o[n] = (...a) => { (['demandes', 'inventaire', 'plateaux', 'nbAImprimer'].includes(n) ? lecture(n, a) : api(n, a)).then(r => ok(r), e => ko(e)); }; });
     return o;
   }
   window.google = window.google || {};
@@ -94,6 +105,7 @@
   }
   function deconnecte(message) {
     session = ''; moi = null; LS.del('mv_session'); LS.del('mv_moi');
+    LS.del('mv_donnees'); LS.del('mv_donnees_v');   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
     if (!demarre) connexion(message);
     else { LS.set('mv_message', message || ''); location.reload(); }
   }
@@ -143,8 +155,15 @@
         // données en mémoire : on démarre tout de suite et on vérifie en arrière-plan
         api('donnees', [v]).then(r => { if (!r.inchange) majDonneesEnPlace(r); }).catch(() => {});
       }
-      moi = await api('moi');
-      LS.set('mv_moi', JSON.stringify(moi));
+      let moiCache = null; try { moiCache = JSON.parse(LS.get('mv_moi') || 'null'); } catch (e) {}
+      if (d && moiCache && moiCache.role) {
+        // démarrage immédiat avec le rôle connu ; vérification en arrière-plan (session expirée → reconnexion)
+        moi = moiCache;
+        api('moi').then(m => { LS.set('mv_moi', JSON.stringify(m)); if (m.role !== moiCache.role) location.reload(); }).catch(() => {});
+      } else {
+        moi = await api('moi');
+        LS.set('mv_moi', JSON.stringify(moi));
+      }
     } catch (e) {
       if (e.auth) return;
       if (!d) return etat('', 'Impossible de charger les données : ' + e.message);
