@@ -545,6 +545,13 @@
       try { statsEtiquettes(box.querySelector('.cartoInd:last-of-type') || box); } catch (e) { console.warn('stats', e); }
       return r;
     };
+    // Rang : repère les ceps à l'ancien format « à renouveler » et propose de préparer le plateau du rang.
+    const sceneOrig = window.cartoScene;
+    if (typeof sceneOrig === 'function') window.cartoScene = function (R) {
+      const r = sceneOrig.apply(this, arguments);
+      try { marquerRang(R, admin); } catch (e) { console.warn('rang', e); }
+      return r;
+    };
     const ficheOrig = window.cartoFiche;
     if (typeof ficheOrig !== 'function') return;
     window.cartoFiche = function (f) {
@@ -564,13 +571,40 @@
     };
   }
 
+  const aRenouv = f => /^À renouveler/i.test((f.inv && f.inv.suite) || '') && !(f.inv && f.inv.demande);
+  function marquerRang(R, admin) {
+    const box = $('cartoRang'); if (!box || !R) return;
+    const pieds = box.querySelectorAll('.cPied');
+    R.ceps.forEach((f, i) => { if (aRenouv(f) && pieds[i]) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à renouveler', 'mvV1Badge')); } });
+    const liste = R.ceps.filter(aRenouv);
+    if (!liste.length) return;
+    const bx = el('div', null, 'mvRangRenouv');
+    bx.append(el('div', '🔁 ' + liste.length + ' étiquette' + (liste.length > 1 ? 's' : '') + ' à l’ancien format à renouveler dans ce rang', 'mvRRT'));
+    bx.append(el('div', liste.map(f => f.cep + ' ' + ((f.v && f.v.titre) || '')).join(' · '), 'mvRRL'));
+    if (admin) {
+      const b = el('button', '🖨 Préparer le plateau de ce rang', 'primary'); b.type = 'button';
+      const m = el('p', '', 'mvRRM');
+      b.onclick = () => confirmer(b, 'Créer ' + liste.length + ' demande' + (liste.length > 1 ? 's' : '') + ' de renouvellement', async () => {
+        b.disabled = true; m.textContent = 'Création des demandes…';
+        try {
+          const r = await api('preparerRang', [R.r]);
+          m.textContent = '✓ ' + r.demandes.length + ' demande' + (r.demandes.length > 1 ? 's' : '') + ' créée' + (r.demandes.length > 1 ? 's' : '') + ' (' + r.lot + '). Claude prépare le plateau 3MF.';
+          R.ceps.forEach(f => { const d = r.demandes.find(x => x.cep === f.cep); if (d && f.inv) { f.inv.demande = d.id; f.inv.suite = 'Plateau demandé (' + d.id + ')'; } });
+          box.querySelectorAll('.mvV1Badge').forEach(x => { x.textContent = 'plateau demandé'; });
+        } catch (e) { b.disabled = false; m.textContent = 'Non fait : ' + e.message; }
+      });
+      bx.append(b, m);
+    }
+    const res = box.querySelector('.cRangRes');
+    if (res) res.after(bx); else box.prepend(bx);
+  }
   function formatEtiquette(f) {
     const fmt = String((f.inv && f.inv.format) || '');
     const tr = (f.travaux || []).filter(t => ['Posé', 'Remplacé'].includes(t.terrain));
     const neuf = tr.some(t => !/historique/i.test(t.lot || '') && (t.action === 'Création' || t.action === 'Renouvellement'));
     const aRenouveler = (f.travaux || []).some(t => t.action === 'Renouvellement' && !['Posé', 'Remplacé', 'Annulé'].includes(t.terrain));
     if (neuf) return 'v2';
-    if (aRenouveler || /ancien/i.test(fmt)) return 'v1';
+    if (aRenouveler || /ancien/i.test(fmt) || /^À renouveler/i.test((f.inv && f.inv.suite) || '')) return 'v1';
     if (/r[ée]cent|nouveau/i.test(fmt)) return 'v2';
     return '?';
   }

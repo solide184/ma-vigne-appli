@@ -78,3 +78,7 @@ button.mvAnnuler{width:100%;margin-top:6px}
 .mvRecApBox{display:flex;justify-content:center}
 .mvRecApercu.mini{width:134px;height:160px}
 .mvFmt{display:flex;flex-direction:column;gap:2px;margin-top:6px}.mvFmtL{display:flex;gap:8px;align-items:baseline;font-size:13px}.mvFmtL b{min-width:34px;text-align:right;font-size:18px;color:#590b1e}.mvFmtL.f_v1 b{color:#9a5b00}.mvFmtL.f_nv b{color:#8a7a6a}
+.mvV1{outline:3px solid #9a5b00;outline-offset:-3px}
+.mvV1Badge{display:block;margin-top:2px;font-size:10px;font-weight:800;color:#fff;background:#9a5b00;border-radius:999px;padding:1px 6px;white-space:nowrap}
+.mvRangRenouv{background:#fff4dc;border:1px solid #e3c27a;border-radius:14px;padding:10px 12px;margin:8px 0}
+.mvRRT{font-weight:800;color:#590b1e}.mvRRL{font-size:13px;color:#6b5a44;margin:4px 0 8px}.mvRRM{margin:6px 0 0;font-size:13px}
