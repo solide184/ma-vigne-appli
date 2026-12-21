@@ -105,7 +105,15 @@
 
   // ---------------------------------------------------------------- démarrage
   let demarre = false;
+  const THUMB = (id, w) => 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 880);
+  const idDe = u => { const m = String(u || '').match(/[-\w]{25,}/); return m ? m[0] : ''; };
+  // Les images ne sont plus dans le fichier de données : aperçus de plateaux = vignette Drive.
+  function alleger(d) {
+    (d.plates || []).forEach(p => { if (!p.preview && p.previewId) p.preview = THUMB(p.previewId, 1200); });
+    return d;
+  }
   function remplirDonnees(d) {
+    alleger(d);
     window.__D = d;
     const bloc = (id, v) => { const b = $(id); if (b) b.textContent = JSON.stringify(v == null ? [] : v); };
     bloc('report-data', d.report); bloc('plate-data', d.plates); bloc('inventory-data', d.inventory); bloc('synthese-data', d.synthese);
@@ -148,7 +156,7 @@
     $('mvConnexion') && $('mvConnexion').remove();
   }
   function majDonneesEnPlace(r) {
-    const d = r.d;
+    const d = alleger(r.d);
     LS.set('mv_donnees', JSON.stringify(d)) && LS.set('mv_donnees_v', r.version);
     const D = window.__D || {};
     ['CARTO_FOCUS', 'PHOTO_DATES', 'STATS_DELAI', 'photosHistoriques'].forEach(k => { if (D[k] && d[k]) { Object.keys(D[k]).forEach(x => delete D[k][x]); Object.assign(D[k], d[k]); } });
@@ -215,6 +223,27 @@
       return r;
     };
     try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
+    // Une carte affichée depuis le Drive (déjà envoyée) ne peut pas être recopiée en JPG : on ne tente pas.
+    const prepOrig = window.preparerJpg;
+    if (typeof prepOrig === 'function') window.preparerJpg = function (x) { if (!String((x && x.image) || '').startsWith('data:')) return; return prepOrig.apply(this, arguments); };
+    // Rapport : les cartes Corinne sont chargées à la demande depuis le Drive.
+    const rapportOrig = window.ouvrirRapport;
+    if (typeof rapportOrig === 'function') window.ouvrirRapport = async function () {
+      const args = arguments, self = this;
+      try {
+        const manq = report.filter(x => !String(x.image || '').startsWith('data:') && idDe(x.drive));
+        const aCharger = manq.filter(x => !carteEnvoyee(x));
+        manq.filter(x => carteEnvoyee(x)).forEach(x => { if (!x.image) x.image = THUMB(idDe(x.drive)); });
+        if (aCharger.length && admin) {
+          try { reportStatus('Chargement des cartes (' + aCharger.length + ')…'); } catch (e) {}
+          let i = 0;
+          const travail = async () => { while (i < aCharger.length) { const x = aCharger[i++]; try { x.image = await api('imageCarte', [idDe(x.drive)]); } catch (e) { x.image = THUMB(idDe(x.drive)); } } };
+          await Promise.all([travail(), travail(), travail()]);
+          if (mode !== 'Rapport') return;
+        }
+      } catch (e) { console.warn('cartes', e); }
+      return rapportOrig.apply(self, args);
+    };
     const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
     window.ouvrir = function (m) {
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
