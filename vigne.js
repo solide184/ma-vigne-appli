@@ -566,6 +566,7 @@
           fig.append(b);
         }
       } catch (e) {}
+      try { if (admin) choixFormat(d, f); } catch (e) { console.warn('format', e); }
       try { historiqueFiche(d, f); } catch (e) { console.warn('historique', e); }
       return r;
     };
@@ -575,7 +576,11 @@
   function marquerRang(R, admin) {
     const box = $('cartoRang'); if (!box || !R) return;
     const pieds = box.querySelectorAll('.cPied');
-    R.ceps.forEach((f, i) => { if (aRenouv(f) && pieds[i]) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à renouveler', 'mvV1Badge')); } });
+    R.ceps.forEach((f, i) => {
+      if (!pieds[i]) return;
+      if (aRenouv(f)) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à renouveler', 'mvV1Badge')); }
+      else if (/^Plateau demandé/i.test((f.inv && f.inv.suite) || '') && f.inv.demande) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 · plateau demandé', 'mvV1Badge')); }
+    });
     const liste = R.ceps.filter(aRenouv);
     if (!liste.length) return;
     const bx = el('div', null, 'mvRangRenouv');
@@ -598,8 +603,39 @@
     const res = box.querySelector('.cRangRes');
     if (res) res.after(bx); else box.prepend(bx);
   }
+  function choixFormat(d, f) {
+    const porte = f.inv && (f.k === 'occupe' || f.k === 'retirer' || (f.k === 'poser' && (f.travaux || []).some(t => t.action === 'Renouvellement')));
+    if (!porte) return;
+    const cur = formatEtiquette(f);
+    const bx = el('div', null, 'mvFmtChoix');
+    bx.append(el('div', 'Format de l’étiquette sur le terrain', 'mvFmtT'));
+    const bs = el('div', null, 'mvFmtB');
+    const msg = el('p', cur === '?' ? 'Pas encore vérifié.' : '', 'mvFmtM');
+    [['V1', 'v1', 'V1 · ancien format (à renouveler)'], ['V2', 'v2', 'V2 · nouveau format']].forEach(([code, k, lib]) => {
+      const b = el('button', lib, cur === k ? 'on' : ''); b.type = 'button';
+      b.onclick = async () => {
+        if (cur === k) return;
+        bs.querySelectorAll('button').forEach(x => { x.disabled = true; }); msg.textContent = 'Enregistrement…';
+        try {
+          const r = await api('changerFormat', [f.cep, code]);
+          Object.assign(f.inv, { format: r.format, suite: r.suite, demande: r.demande, action: r.action, nomDemande: r.nomDemande });
+          if (r.annule) (f.travaux || []).forEach(t => { if (t.id === r.annule) { t.terrain = 'Annulé'; t.fabrication = 'Sans objet'; } });
+          histCache[f.cep] = null;
+          window.cartoFiche(f);
+          const m2 = document.querySelector('#cartoFiche .mvFmtM');
+          if (m2) m2.textContent = '✓ Enregistré' + (r.annule ? ' : demande ' + r.annule + ' annulée, le cep sort du plateau de son rang.' : r.garde ? '. Attention : ' + r.garde + ' est déjà imprimée, je ne l’annule pas.' : '.');
+          try { const R = CARTO.rang && CARTO.D && CARTO.D.rangs.find(x => x.r === CARTO.rang); if (R && $('cartoRang') && $('cartoRang').children.length) cartoScene(R); } catch (e) {}
+        } catch (e) { bs.querySelectorAll('button').forEach(x => { x.disabled = false; }); msg.textContent = 'Non enregistré : ' + e.message; }
+      };
+      bs.append(b);
+    });
+    bx.append(bs, msg);
+    const ref = d.querySelector('.cfSig') || d.querySelector('.cfHist');
+    if (ref) ref.before(bx); else d.append(bx);
+  }
   function formatEtiquette(f) {
     const fmt = String((f.inv && f.inv.format) || '');
+    if (/vérifié/i.test(fmt)) return /ancien/i.test(fmt) ? 'v1' : 'v2';   // choix fait à la main dans la fiche
     const tr = (f.travaux || []).filter(t => ['Posé', 'Remplacé'].includes(t.terrain));
     const neuf = tr.some(t => !/historique/i.test(t.lot || '') && (t.action === 'Création' || t.action === 'Renouvellement'));
     const aRenouveler = (f.travaux || []).some(t => t.action === 'Renouvellement' && !['Posé', 'Remplacé', 'Annulé'].includes(t.terrain));
