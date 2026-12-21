@@ -578,9 +578,15 @@
     const D = CARTO && CARTO.D; if (!D || !bx) return;
     // ceps qui portent une étiquette sur le terrain (y compris ceux en attente de renouvellement)
     const occ = D.fiches.filter(f => f.k === 'occupe' || f.k === 'retirer' || (f.k === 'poser' && (f.travaux || []).some(t => t.action === 'Renouvellement' && !['Remplacé', 'Annulé'].includes(t.terrain))));
-    let sansPhoto = 0; const c = { v1: 0, v2: 0, '?': 0 };
-    occ.forEach(f => { if (!(typeof cartoPhotoCep === 'function' && cartoPhotoCep(f))) sansPhoto++; c[formatEtiquette(f)]++; });
-    const t1 = el('div', null, 'ciTuile'); t1.append(el('div', String(sansPhoto), 'ciVal'), el('div', 'Ceps parrainés sans photo', 'ciLab'), el('div', 'sur ' + occ.length + ' ceps qui portent une étiquette', 'ciDet'));
+    let sansPhoto = 0, sansPhotoRenouv = 0, nbParr = 0; const c = { v1: 0, v2: 0, '?': 0 };
+    occ.forEach(f => {
+      const renouv = f.k === 'poser';
+      if (!renouv) nbParr++;
+      if (!(typeof cartoPhotoCep === 'function' && cartoPhotoCep(f))) { if (renouv) sansPhotoRenouv++; else sansPhoto++; }
+      c[formatEtiquette(f)]++;
+    });
+    const t1 = el('div', null, 'ciTuile'); t1.append(el('div', String(sansPhoto), 'ciVal'), el('div', 'Ceps parrainés sans photo', 'ciLab'),
+      el('div', 'sur ' + nbParr + ' ceps parrainés à jour · + ' + sansPhotoRenouv + ' en attente de renouvellement sans photo (photo prise à la pose)', 'ciDet'));
     const t2 = el('div', null, 'ciTuile');
     t2.append(el('div', 'Format des étiquettes', 'ciLab'));
     const l = el('div', null, 'mvFmt');
