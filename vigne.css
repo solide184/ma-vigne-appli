@@ -77,3 +77,4 @@ button.mvAnnuler{width:100%;margin-top:6px}
 .mvRecOnglets button.on{background:#590b1e;color:#fff;border-color:#590b1e}
 .mvRecApBox{display:flex;justify-content:center}
 .mvRecApercu.mini{width:134px;height:160px}
+.mvFmt{display:flex;flex-direction:column;gap:2px;margin-top:6px}.mvFmtL{display:flex;gap:8px;align-items:baseline;font-size:13px}.mvFmtL b{min-width:34px;text-align:right;font-size:18px;color:#590b1e}.mvFmtL.f_v1 b{color:#9a5b00}.mvFmtL.f_nv b{color:#8a7a6a}

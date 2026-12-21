@@ -538,6 +538,13 @@
       const m = fp && fp.length > 2 && Number(fp[2]) > 0 ? Number(fp[2]) : 1;
       return cadrerOrig.call(this, elx, url, cle, zoom * m, img);
     };
+    // Cartographie : statistiques des étiquettes (sans photo, ancien format V1, nouveau format V2)
+    const indOrig = window.cartoIndicateurs;
+    if (typeof indOrig === 'function') window.cartoIndicateurs = function (box) {
+      const r = indOrig.apply(this, arguments);
+      try { statsEtiquettes(box.querySelector('.cartoInd:last-of-type') || box); } catch (e) { console.warn('stats', e); }
+      return r;
+    };
     const ficheOrig = window.cartoFiche;
     if (typeof ficheOrig !== 'function') return;
     window.cartoFiche = function (f) {
@@ -555,6 +562,31 @@
       try { historiqueFiche(d, f); } catch (e) { console.warn('historique', e); }
       return r;
     };
+  }
+
+  function formatEtiquette(f) {
+    const fmt = String((f.inv && f.inv.format) || '');
+    const tr = (f.travaux || []).filter(t => ['Posé', 'Remplacé'].includes(t.terrain));
+    const neuf = tr.some(t => !/historique/i.test(t.lot || '') && (t.action === 'Création' || t.action === 'Renouvellement'));
+    const aRenouveler = (f.travaux || []).some(t => t.action === 'Renouvellement' && !['Posé', 'Remplacé', 'Annulé'].includes(t.terrain));
+    if (neuf) return 'v2';
+    if (aRenouveler || /ancien/i.test(fmt)) return 'v1';
+    if (/r[ée]cent|nouveau/i.test(fmt)) return 'v2';
+    return '?';
+  }
+  function statsEtiquettes(bx) {
+    const D = CARTO && CARTO.D; if (!D || !bx) return;
+    // ceps qui portent une étiquette sur le terrain (y compris ceux en attente de renouvellement)
+    const occ = D.fiches.filter(f => f.k === 'occupe' || f.k === 'retirer' || (f.k === 'poser' && (f.travaux || []).some(t => t.action === 'Renouvellement' && !['Remplacé', 'Annulé'].includes(t.terrain))));
+    let sansPhoto = 0; const c = { v1: 0, v2: 0, '?': 0 };
+    occ.forEach(f => { if (!(typeof cartoPhotoCep === 'function' && cartoPhotoCep(f))) sansPhoto++; c[formatEtiquette(f)]++; });
+    const t1 = el('div', null, 'ciTuile'); t1.append(el('div', String(sansPhoto), 'ciVal'), el('div', 'Ceps parrainés sans photo', 'ciLab'), el('div', 'sur ' + occ.length + ' ceps qui portent une étiquette', 'ciDet'));
+    const t2 = el('div', null, 'ciTuile');
+    t2.append(el('div', 'Format des étiquettes', 'ciLab'));
+    const l = el('div', null, 'mvFmt');
+    [['v2', 'V2 nouveau format'], ['v1', 'V1 ancien format'], ['?', 'pas encore vérifié']].forEach(([k, lib]) => { const r = el('div', null, 'mvFmtL f_' + (k === '?' ? 'nv' : k)); r.append(el('b', String(c[k])), el('span', lib)); l.append(r); });
+    t2.append(l);
+    bx.append(t1, t2);
   }
 
   function ouvrirRecadrage(f, id) {
