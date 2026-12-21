@@ -532,9 +532,11 @@
     // Cadrage : CARTO_FOCUS[id] = [x, y] ou [x, y, zoom] (zoom choisi à la main, 1 = normal).
     const cadrerOrig = window.cartoCadrer;
     if (typeof cadrerOrig === 'function') window.cartoCadrer = function (elx, url, id, zoom, img) {
-      const fp = FOC()[id];
+      // la miniature (zoom 6) a son propre cadrage s'il a été réglé : clé « id_m »
+      const cle = zoom >= 5 && FOC()[id + '_m'] ? id + '_m' : id;
+      const fp = FOC()[cle];
       const m = fp && fp.length > 2 && Number(fp[2]) > 0 ? Number(fp[2]) : 1;
-      return cadrerOrig.call(this, elx, url, id, zoom * m, img);
+      return cadrerOrig.call(this, elx, url, cle, zoom * m, img);
     };
     const ficheOrig = window.cartoFiche;
     if (typeof ficheOrig !== 'function') return;
@@ -559,16 +561,21 @@
     let dlg = $('mvRecadre');
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mvRecadre'; document.body.append(dlg); }
     dlg.replaceChildren();
-    const fp0 = FOC()[id] || [.53, .11];
-    let px = Number(fp0[0]), py = Number(fp0[1]), zm = fp0.length > 2 ? Number(fp0[2]) : 1;
+    const lire = k => { const q = FOC()[k] || FOC()[id] || [.53, .11]; return { px: Number(q[0]), py: Number(q[1]), zm: q.length > 2 && FOC()[k] ? Number(q[2]) : 1, modif: false }; };
+    const ST = { fiche: lire(id), mini: lire(id + '_m') };
+    let cible = 'fiche';
+    let px = ST.fiche.px, py = ST.fiche.py, zm = ST.fiche.zm;
     dlg.append(el('h3', 'Recadrer la photo du cep ' + f.cep));
+    const onglets = el('div', null, 'mvRecOnglets');
+    const oF = el('button', 'Photo de la fiche', 'on'), oM = el('button', 'Miniature (liste et carte)');
+    oF.type = oM.type = 'button'; onglets.append(oF, oM); dlg.append(onglets);
     dlg.append(el('p', 'Touche l’étiquette sur la photo : elle sera au centre. Puis règle le zoom.', 'muted'));
     const zone = el('div', null, 'mvRecZone');
     const img = new Image(); img.alt = 'Photo entière'; img.draggable = false;
     const croix = el('span', null, 'mvRecCroix');
     const cadreImg = el('div', null, 'mvRecIn'); cadreImg.append(img, croix); zone.append(cadreImg); dlg.append(zone);
-    dlg.append(el('div', 'Aperçu dans la fiche : fais glisser la photo du doigt, pince pour zoomer', 'mvRecT'));
-    const ap = el('div', null, 'mvRecApercu'); dlg.append(ap);
+    const tAp = el('div', 'Aperçu dans la fiche : fais glisser la photo du doigt, pince pour zoomer', 'mvRecT'); dlg.append(tAp);
+    const apBox = el('div', null, 'mvRecApBox'); const ap = el('div', null, 'mvRecApercu'); apBox.append(ap); dlg.append(apBox);
     const zb = el('div', null, 'mvRecZoom');
     const moins = el('button', '−'), plus = el('button', '+'), zl = el('span');
     moins.type = plus.type = 'button';
@@ -582,10 +589,19 @@
     const maj = () => {
       croix.style.left = (px * 100) + '%'; croix.style.top = (py * 100) + '%';
       zl.textContent = 'Zoom ×' + zm.toFixed(1).replace('.', ',');
-      const sauve = FOC()[id];
-      FOC()[id] = [px, py, zm];
-      try { window.cartoCadrer(ap, url, id, 3, img); } finally { if (sauve) FOC()[id] = sauve; else delete FOC()[id]; }
+      const k = cible === 'mini' ? id + '_m' : id, sauve = FOC()[k];
+      FOC()[k] = [px, py, zm]; ST[cible] = { px, py, zm, modif: ST[cible].modif || !!ap.dataset.pret };
+      try { window.cartoCadrer(ap, url, id, cible === 'mini' ? 6 : 3, img); } finally { if (sauve) FOC()[k] = sauve; else delete FOC()[k]; }
+      ap.dataset.pret = '1';
     };
+    const choisir = c => {
+      cible = c; ({ px, py, zm } = ST[c]); delete ap.dataset.pret;
+      oF.classList.toggle('on', c === 'fiche'); oM.classList.toggle('on', c === 'mini');
+      ap.classList.toggle('mini', c === 'mini');
+      tAp.textContent = (c === 'mini' ? 'Aperçu de la miniature' : 'Aperçu dans la fiche') + ' : fais glisser la photo du doigt, pince pour zoomer';
+      maj();
+    };
+    oF.onclick = () => choisir('fiche'); oM.onclick = () => choisir('mini');
     img.onload = maj;
     img.onerror = () => { msg.textContent = 'Photo indisponible ici.'; };
     img.src = url;
@@ -625,13 +641,19 @@
     ann.onclick = () => dlg.close();
     ok.onclick = async () => {
       ok.disabled = true; msg.textContent = 'Enregistrement…';
-      const v = [Math.round(px * 1000) / 1000, Math.round(py * 1000) / 1000, zm];
+      ST[cible] = { px, py, zm, modif: true };
+      const arr = q => [Math.round(q.px * 1000) / 1000, Math.round(q.py * 1000) / 1000, q.zm];
+      const patches = [];
+      if (ST.fiche.modif) patches.push({ op: 'focus', id: id, v: arr(ST.fiche) });
+      if (ST.mini.modif) patches.push({ op: 'focus', id: id + '_m', v: arr(ST.mini) });
       try {
-        await api('majDonnees', [[{ op: 'focus', id: id, v: v }]]);
-        FOC()[id] = v;
-        try { const dd = JSON.parse(LS.get('mv_donnees') || 'null'); if (dd) { (dd.CARTO_FOCUS = dd.CARTO_FOCUS || {})[id] = v; LS.set('mv_donnees', JSON.stringify(dd)); } } catch (e) {}
+        await api('majDonnees', [patches]);
+        let dd = null; try { dd = JSON.parse(LS.get('mv_donnees') || 'null'); } catch (e) {}
+        patches.forEach(p => { FOC()[p.id] = p.v; if (dd) (dd.CARTO_FOCUS = dd.CARTO_FOCUS || {})[p.id] = p.v; });
+        try { if (dd) LS.set('mv_donnees', JSON.stringify(dd)); } catch (e) {}
         dlg.close();
         window.cartoFiche(f);
+        try { const R = CARTO.rang && CARTO.D && CARTO.D.rangs.find(r => r.r === CARTO.rang); if (R && $('cartoRang') && $('cartoRang').children.length) cartoScene(R); } catch (e) {}
       } catch (e) { ok.disabled = false; msg.textContent = 'Non enregistré : ' + e.message; }
     };
     if (!dlg.open) dlg.showModal();

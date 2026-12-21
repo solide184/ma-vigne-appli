@@ -1,6 +1,6 @@
 // Ma Vigne — garde l'écran de l'appli en cache pour l'ouvrir vite (aucune donnée en cache ici :
 // les données passent par l'API, jamais par ce cache).
-const VERSION = 'mv-7';
+const VERSION = 'mv-8';
 const FICHIERS = ['./', 'index.html', 'vigne.js', 'vigne.css', 'config.js', 'etiquette.js', 'carte.js',
   'carte/fond.jpg', 'carte/deco.webp', 'carte/lato900.ttf', 'icones/icone-192.png', 'icones/actualiser.jpg', 'icones/observations.jpg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });

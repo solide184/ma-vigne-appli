@@ -73,3 +73,7 @@ button.mvAnnuler{width:100%;margin-top:6px}
 .mvEvt.t_Retiré::before{background:#9a5b00}
 .mvEvt time{flex:0 0 78px;font-size:12px;color:#8a6a3a;padding-top:2px;font-variant-numeric:tabular-nums}
 .mvEvt div{display:flex;flex-direction:column}.mvEvt b{font-size:13px;color:#590b1e}.mvEvt span{font-size:13px;color:#4a3a2a}
+.mvRecOnglets{display:flex;gap:6px;margin:4px 0 10px}.mvRecOnglets button{flex:1;margin:0;padding:8px 6px;font-size:14px;border-radius:999px;border:1px solid #bd9755;background:#fff;color:#590b1e}
+.mvRecOnglets button.on{background:#590b1e;color:#fff;border-color:#590b1e}
+.mvRecApBox{display:flex;justify-content:center}
+.mvRecApercu.mini{width:134px;height:160px}
