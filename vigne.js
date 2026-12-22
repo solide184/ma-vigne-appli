@@ -678,6 +678,9 @@
   }
 
   const aRenouv = f => /^À renouveler/i.test((f.inv && f.inv.suite) || '') && !(f.inv && f.inv.demande);
+  // Cep qui porte encore une étiquette à l'ancien format : entouré sur la carte
+  const estV1 = f => !!f.inv && ['occupe', 'poser', 'retirer'].includes(f.k) && formatEtiquette(f) === 'v1';
+  window.mvEstV1 = estV1;
   function marquerRang(R, admin) {
     const box = $('cartoRang'); if (!box || !R) return;
     const pieds = box.querySelectorAll('.cPied');
@@ -685,6 +688,7 @@
       if (!pieds[i]) return;
       if (aRenouv(f)) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à renouveler', 'mvV1Badge')); }
       else if (/^Plateau demandé/i.test((f.inv && f.inv.suite) || '') && f.inv.demande) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 · plateau demandé', 'mvV1Badge')); }
+      else if (estV1(f)) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à remplacer', 'mvV1Badge')); }
     });
     const liste = R.ceps.filter(aRenouv);
     if (!liste.length) return;
@@ -708,6 +712,17 @@
     const res = box.querySelector('.cRangRes');
     if (res) res.after(bx); else box.prepend(bx);
   }
+  // Les compteurs, la carte et le rang sont redessinés quand la fiche se ferme, sans perdre l'endroit où on était.
+  function rafraichirCarteALaFermeture(d) {
+    if (d.dataset.maj) return;
+    d.dataset.maj = '1';
+    d.addEventListener('close', () => {
+      delete d.dataset.maj;
+      if (!CARTO.D || !$('cartoRang')) return;
+      const y = window.scrollY, vb = CARTO.vb.slice();
+      ouvrirCarto(); cartoVue(vb, false); window.scrollTo(0, y);
+    }, { once: true });
+  }
   function choixFormat(d, f) {
     const porte = f.inv && (f.k === 'occupe' || f.k === 'retirer' || (f.k === 'poser' && (f.travaux || []).some(t => t.action === 'Renouvellement')));
     if (!porte) return;
@@ -719,17 +734,21 @@
     [['V1', 'v1', 'V1 · ancien format (à renouveler)'], ['V2', 'v2', 'V2 · nouveau format']].forEach(([code, k, lib]) => {
       const b = el('button', lib, cur === k ? 'on' : ''); b.type = 'button';
       b.onclick = async () => {
-        if (cur === k) return;
+        // V2 déjà choisi mais une étiquette reste « à poser » : on peut le choisir à nouveau pour fermer la demande
+        if (cur === k && !(code === 'V2' && f.k === 'poser')) return;
         bs.querySelectorAll('button').forEach(x => { x.disabled = true; }); msg.textContent = 'Enregistrement…';
         try {
           const r = await api('changerFormat', [f.cep, code]);
           Object.assign(f.inv, { format: r.format, suite: r.suite, demande: r.demande, action: r.action, nomDemande: r.nomDemande });
-          if (r.annule) (f.travaux || []).forEach(t => { if (t.id === r.annule) { t.terrain = 'Annulé'; t.fabrication = 'Sans objet'; } });
+          if (r.constate !== undefined) { f.inv.constate = r.constate; f.inv.etat = r.etat; }
+          (r.demandes || []).forEach(d => { const t = (f.travaux || []).find(x => x.id === d.id); if (t) Object.assign(t, d); });
           histCache[f.cep] = null;
+          const st = cartoStatut(f); f.k = st.k; f.v = st.v;
+          if (f.el) f.el.setAttribute('class', cartoClasse(f));
           window.cartoFiche(f);
           const m2 = document.querySelector('#cartoFiche .mvFmtM');
-          if (m2) m2.textContent = '✓ Enregistré' + (r.annule ? ' : demande ' + r.annule + ' annulée, le cep sort du plateau de son rang.' : r.garde ? '. Attention : ' + r.garde + ' est déjà imprimée, je ne l’annule pas.' : '.');
-          try { const R = CARTO.rang && CARTO.D && CARTO.D.rangs.find(x => x.r === CARTO.rang); if (R && $('cartoRang') && $('cartoRang').children.length) cartoScene(R); } catch (e) {}
+          if (m2) m2.textContent = '✓ Enregistré' + (r.pose ? ' : le cep sort de « à poser », renouvellement ' + r.pose + ' noté fait.' : r.annule ? ' : le cep sort de « à poser », demande ' + r.annule + ' annulée.' : r.rouverte ? ' : le renouvellement ' + r.rouverte + ' est de nouveau à poser.' : '.');
+          rafraichirCarteALaFermeture(d);
         } catch (e) { bs.querySelectorAll('button').forEach(x => { x.disabled = false; }); msg.textContent = 'Non enregistré : ' + e.message; }
       };
       bs.append(b);
