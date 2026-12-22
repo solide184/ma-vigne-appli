@@ -27,7 +27,7 @@
 .cartoSvg.focus .cRang{opacity:.28;transition:opacity .4s}.cartoSvg.focus .cRang.actif{opacity:1}
 .cRang.actif .cFil{stroke:#790b26;stroke-width:4;opacity:1}.cRang.actif .cNum circle{fill:#790b26;stroke:#790b26}.cRang.actif .cNum text{fill:#fff}
 .cartoSvg.cherche .cCep.dim{opacity:.12}
-.cCep.sel{stroke:#590b1e;stroke-width:5}
+.cCep.v1{stroke:#7a3b00;stroke-width:4}.cCep.sel{stroke:#590b1e;stroke-width:5}
 .cRangTete{display:flex;align-items:center;justify-content:space-between;margin-top:6px;padding:12px 14px;border-radius:16px 16px 0 0;background:linear-gradient(120deg,#790b26,#590b1e);color:#fff}
 .cRangNum{font-size:13px;letter-spacing:.12em;text-transform:uppercase;opacity:.8}.cRangNom{font-size:24px;font-weight:800;font-family:Georgia,serif}
 .cRangNav{display:flex;gap:6px}.cRangNav button{width:40px;height:40px;min-height:40px;padding:0;margin:0;border-radius:12px;background:#ffffff22;border:1px solid #ffffff44;color:#fff;font-size:20px}
@@ -419,7 +419,7 @@ setTimeout(majChoixInt,300);
 setTimeout(fileReprendre,1500);
 function photoSuivante(){busy=false;$('next').hidden=true;$('next').onclick=suivante;$('send').disabled=false;verrouiller(false);try{window.scrollTo(0,0);}catch(e){}msg('Nouvelle intervention : choisis l’étiquette si besoin, prends la photo, puis Enregistrer.');try{$('photo').click();}catch(e){}}
 
-try{const v=document.createElement('div');v.textContent='version GitHub 22/12 14:15';v.style.cssText='text-align:center;font-size:12px;color:#999;margin:16px 0';document.body.append(v);}catch(e){}
+try{const v=document.createElement('div');v.textContent='version GitHub 22/12 23:45';v.style.cssText='text-align:center;font-size:12px;color:#999;margin:16px 0';document.body.append(v);}catch(e){}
 
 function afficherSyntheses(){const out=$('syntheseList');if(!out)return;out.replaceChildren();let xs=[];try{xs=JSON.parse($('synthese-data').textContent);}catch(e){}for(const x of xs){const c=document.createElement('div');c.className='reportcard';const t=document.createElement('strong');t.textContent=x.titre;c.append(t);const img=document.createElement('img');img.src=x.image;img.alt=x.titre;c.append(img);const b=document.createElement('button');b.className='primary';b.textContent='Partager la synthèse';b.onclick=async()=>{try{const bytes=Uint8Array.from(atob(x.image.split(',')[1]),ch=>ch.charCodeAt(0)),files=[new File([bytes],x.filename,{type:'image/jpeg'})];if(navigator.share&&navigator.canShare?.({files})){await navigator.share({files,title:x.titre});}else{const a=document.createElement('a');a.href=x.image;a.download=x.filename;a.click();}}catch(e){}};c.append(b);out.append(c);}}
 
@@ -451,9 +451,11 @@ function cartoSignaux(){try{return JSON.parse(localStorage.getItem('cartoSignal'
 function cartoSignal(cep){const x=cartoSignaux()[cep];return x&&x.t?x:null;}
 function cartoSignalRegistre(f){const e=normaliser((f.inv&&f.inv.etat)||'');if(/jeune|bebe/.test(e))return 'jeune';if(/remplacer|mort|manquant/.test(e))return 'remplacer';if(/malade/.test(e))return 'malade';return '';}
 function imageSignal(cep,lib,quand){const c=document.createElement('canvas');c.width=600;c.height=240;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,600,240);g.fillStyle='#6d0f22';g.font='bold 34px sans-serif';g.fillText('CEP SIGNALÉ',24,56);g.fillStyle='#222';g.font='bold 30px sans-serif';g.fillText('Cep '+cep,24,112);g.font='28px sans-serif';g.fillText(lib,24,160);g.font='24px sans-serif';g.fillStyle='#555';g.fillText(dateTransfert(quand),24,206);return c.toDataURL('image/jpeg',0.7);}
+/* Classe d'un cep sur la carte ; les étiquettes V1 (ancien format) sont entourées */
+function cartoClasse(f){return 'cCep k_'+f.k+(window.mvEstV1&&window.mvEstV1(f)?' v1':'')+(CARTO.cep===f.cep?' sel':'');}
 function cartoSignaler(f,t,note){const quand=new Date().toISOString(),tk=nouveauToken();const all=cartoSignaux();const lib=t?CARTO_SIGT[t][1]:'Cep OK (signalement levé)';all[f.cep]={t,note:note||'',date:quand};localStorage.setItem('cartoSignal',JSON.stringify(all));
   try{fileTerrain.push({p:{type:'Terrain',token:tk,photo:imageSignal(f.cep,lib,quand),note:'SIGNALEMENT cep '+f.cep+' : '+lib+(note?' — '+note:'')+' — '+dateTransfert(quand),lot:'',cep:f.cep,action:'Observation',demande:''},essais:0});majFile();traiterFile();}catch(e){}
-  const D=CARTO.D;if(D){const r=cartoStatut(f);f.k=r.k;if(f.el){f.el.setAttribute('class','cCep k_'+f.k+(CARTO.cep===f.cep?' sel':''));}}
+  const D=CARTO.D;if(D){const r=cartoStatut(f);f.k=r.k;if(f.el){f.el.setAttribute('class',cartoClasse(f));}}
   const R=D&&D.rangs.find(x=>x.r===CARTO.rang);if(R)cartoScene(R);cartoFiche(f);}
 function cartoStatut(f){const v=vue(f);const sg=cartoSignaux()[f.cep];const en=v.enCours||[];const e=normaliser(v.etat||'');
   if(en.some(d=>d.action==='Suppression'||d.terrain==='À retirer'))return {k:'retirer',v};
@@ -489,6 +491,7 @@ function ouvrirCarto(){const box=$('carto');box.replaceChildren();
   const wrap=line(gauche,'div','','cartoWrap');const svg=cartoDessiner(D);wrap.append(svg);CARTO.svg=svg;
   const zb=line(wrap,'div','','cartoZoom');for(const [t,fn] of [['+',()=>cartoZoomer(.6)],['−',()=>cartoZoomer(1/.6)],['⤢',()=>cartoVue(CARTO.full,true)]]){const b=line(zb,'button',t,'');b.onclick=fn;}
   cartoGestes(svg);
+  if(window.mvEstV1&&D.fiches.some(window.mvEstV1)){const lg=line(gauche,'p','','cartoLegV1');line(lg,'i','','');lg.append('Cep entouré : étiquette V1, à renouveler');}
   line(gauche,'p','Touchez un rang pour plonger dedans. Pincez ou utilisez + / − pour zoomer.','muted cartoAide');
   line(grille,'div','','cartoRang').id='cartoRang';
   if(CARTO.rang)cartoOuvrirRang(CARTO.rang,false);else cartoVue(CARTO.full,false);
@@ -564,7 +567,7 @@ function cartoDessiner(D){const svg=cartoSvg('svg',{viewBox:CARTO.vb.join(' '),c
   const gR=cartoSvg('g',{},svg);CARTO.gR=gR;
   for(const R of D.rangs){const g=cartoSvg('g',{class:'cRang','data-r':R.r},gR);const a=cartoDebut(R.r),b=cartoFin(R.r);
     cartoSvg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:'cFil'},g);
-    for(const f of R.ceps){const c=cartoSvg('circle',{cx:f.xy[0].toFixed(1),cy:f.xy[1].toFixed(1),r:7.5,class:'cCep k_'+f.k,'data-cep':f.cep},g);f.el=c;}
+    for(const f of R.ceps){const c=cartoSvg('circle',{cx:f.xy[0].toFixed(1),cy:f.xy[1].toFixed(1),r:7.5,class:cartoClasse(f),'data-cep':f.cep},g);f.el=c;}
     const lab=R.r<=10?[a[0]-26,a[1]]:[b[0]+(b[0]>1600?26:10),b[1]+(b[0]>1600?4:26)];
     const t=cartoSvg('g',{class:'cNum',transform:'translate('+lab[0].toFixed(0)+' '+lab[1].toFixed(0)+')'},g);cartoSvg('circle',{r:15},t);const tx=cartoSvg('text',{y:6,'text-anchor':'middle'},t);tx.textContent=R.r;}
   return svg;}
