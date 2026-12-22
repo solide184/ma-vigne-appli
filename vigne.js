@@ -242,6 +242,7 @@
       return r;
     };
     try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
+    try { sonderDrive(Object.keys(FOC()).find(k => !/_m$/.test(k))); } catch (e) {}
     // Une carte affichée depuis le Drive (déjà envoyée) ne peut pas être recopiée en JPG : on ne tente pas.
     const prepOrig = window.preparerJpg;
     if (typeof prepOrig === 'function') window.preparerJpg = function (x) { if (!String((x && x.image) || '').startsWith('data:')) return; return prepOrig.apply(this, arguments); };
@@ -570,6 +571,38 @@
   }
 
 
+  // ---------------------------------------------------------------- photos Drive
+  // Les vignettes drive.google.com/thumbnail ne s'affichent que si le navigateur est connecté à un compte
+  // Google qui voit le dossier (et accepte ses cookies). Sinon (ex. PC sur un autre compte), on passe par le serveur.
+  const estVignette = u => /^https:\/\/drive\.google\.com\/thumbnail\?/.test(String(u || ''));
+  let driveKo = LS.get('mv_driveKo') === '1';
+  const VIGND = new Map(), VIGNP = new Map();
+  function viaServeur(u) {
+    if (VIGND.has(u)) return Promise.resolve(VIGND.get(u));
+    if (VIGNP.has(u)) return VIGNP.get(u);
+    const q = new URL(u), id = q.searchParams.get('id'), w = Number(String(q.searchParams.get('sz') || 'w800').replace(/\D/g, '')) || 800;
+    const pr = lecture('vignette', [id, Math.min(w, 1000)]).then(d => { VIGND.set(u, d); VIGNP.delete(u); return d; }, e => { VIGNP.delete(u); throw e; });
+    VIGNP.set(u, pr); return pr;
+  }
+  const descSrc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  if (descSrc && descSrc.set) Object.defineProperty(HTMLImageElement.prototype, 'src', {
+    configurable: true, enumerable: descSrc.enumerable, get: descSrc.get,
+    set(v) {
+      const img = this;
+      if (estVignette(v) && session) {
+        if (driveKo) { viaServeur(v).then(d => descSrc.set.call(img, d), () => descSrc.set.call(img, v)); return; }
+      }
+      descSrc.set.call(img, v);
+    }
+  });
+  function sonderDrive(id) {
+    if (driveKo || !id) return;
+    const t = new Image();
+    t.onerror = () => { driveKo = true; LS.set('mv_driveKo', '1'); };
+    t.onload = () => { LS.del('mv_driveKo'); };
+    descSrc.set.call(t, 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w64');
+  }
+
   // ---------------------------------------------------------------- fiche du cep : recadrage manuel + historique daté
   const frDate = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
   const cleNomMv = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
@@ -581,6 +614,7 @@
     const cadrerOrig = window.cartoCadrer;
     if (typeof cadrerOrig === 'function') window.cartoCadrer = function (elx, url, id, zoom, img) {
       // la miniature (zoom 6) a son propre cadrage s'il a été réglé : clé « id_m »
+      if (driveKo && VIGND.has(url)) url = VIGND.get(url);
       const cle = zoom >= 5 && FOC()[id + '_m'] ? id + '_m' : id;
       const fp = FOC()[cle];
       const m = fp && fp.length > 2 && Number(fp[2]) > 0 ? Number(fp[2]) : 1;
