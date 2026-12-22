@@ -325,7 +325,7 @@
   }
 
   // ---------------------------------------------------------------- écran Actualiser
-  const TYPES = { 'Posé': ['🍇', 'Nouveau compagnon'], 'Remplacé': ['🔄', 'Renouvellement'], 'Retiré': ['❌', 'Retrait'], 'Observation': ['📝', 'Observation'] };
+  const TYPES = { 'Posé': ['🍇', 'Nouveau compagnon'], 'Remplacé': ['🔄', 'Renouvellement'], 'Déplacé': ['🔀', 'Déplacement'], 'Retiré': ['❌', 'Retrait'], 'Observation': ['📝', 'Observation'] };
   let liste = [], focusManuel = {}, enCours = false;
   async function ecranActualiser(box) {
     box.append(el('p', 'Chargement des saisies…', 'muted'));
@@ -384,11 +384,28 @@
     tete.append(el('span', fmt(it.date), 'muted'));
     corps.append(tete);
     if (it.type === 'Terrain') {
-      const l = el('label', 'Cep'); const cep = el('input'); cep.inputMode = 'numeric'; cep.maxLength = 4; cep.value = it.cep || ''; cep.placeholder = '3401';
+      if (it.action === 'Déplacé') {
+        const lo = el('label', 'Ancien cep'), o = el('input'); o.inputMode = 'numeric'; o.maxLength = 4; o.value = it.depuis || ''; o.placeholder = '3604';
+        o.onchange = () => modifier(it, { depuis: o.value.trim() });
+        lo.append(o); if (it.nomDepuis) lo.append(el('small', ' ' + it.nomDepuis, 'muted')); corps.append(lo);
+      }
+      const l = el('label', it.action === 'Déplacé' ? 'Nouveau cep' : 'Cep'); const cep = el('input'); cep.inputMode = 'numeric'; cep.maxLength = 4; cep.value = it.cep || ''; cep.placeholder = '3401';
       cep.onchange = () => modifier(it, { cep: cep.value.trim() });
       l.append(cep); if (it.nomCep) l.append(el('small', ' ' + it.nomCep, 'muted')); corps.append(l);
     }
-    if (it.type === 'Fabrication' || TYPES[it.action] && it.action !== 'Observation') {
+    if (it.action === 'Déplacé') {
+      const le = el('label', 'Ancien cep maintenant'), e = el('select');
+      [['', 'Non précisé (libre)'], ['Malade', '🍂 Malade'], ['À remplacer', '⚠️ Mort, à remplacer'], ['Jeune plant', '🌱 Jeune plant'], ['Libre', '✅ En bon état, libre']].forEach(x => e.add(new Option(x[1], x[0])));
+      e.value = it.etatAncien || ''; e.onchange = () => modifier(it, { etatAncien: e.value });
+      le.append(e); corps.append(le);
+      if ((it.choix || []).length) {
+        const lq = el('label', 'Étiquette posée'), q = el('select');
+        it.choix.forEach(x => q.add(new Option('Nouvelle étiquette (' + x.id + ')', x.id)));
+        q.add(new Option('Ancienne étiquette, à renouveler plus tard', 'AUCUNE'));
+        q.value = it.demande || 'AUCUNE'; q.onchange = () => modifier(it, { demande: q.value });
+        lq.append(q); corps.append(lq);
+      }
+    } else if (it.type === 'Fabrication' || TYPES[it.action] && it.action !== 'Observation') {
       const l = el('label', it.type === 'Fabrication' ? 'Étiquette' : 'Demande');
       const s = el('select'); s.add(new Option('— à choisir —', ''));
       (it.choix || []).forEach(x => s.add(new Option(x.nom + (x.cep ? ' · ' + x.cep : '') + ' (' + x.id + ')', x.id)));
@@ -400,6 +417,11 @@
     n.onchange = () => modifier(it, { note: n.value });
     corps.append(n);
     corps.append(el('div', it.statut === 'pret' ? '✓ Prêt' : '⚠ ' + it.raison, it.statut === 'pret' ? 'mvOk' : 'mvAttention'));
+    if (it.deplacement) {
+      const x = it.deplacement, b = el('button', '🔀 C’est un déplacement : ' + x.nom + ', ' + x.depuis + ' ➜ ' + it.cep, 'primary mvDep');
+      b.onclick = () => { b.disabled = true; modifier(it, { action: 'Déplacé', depuis: x.depuis, etatAncien: x.etatAncien }); };
+      corps.append(b);
+    }
     const sup = el('button', '🗑 Supprimer cette saisie', 'mvSuppr');
     sup.onclick = () => confirmer(sup, 'Supprimer vraiment', async () => {
       sup.disabled = true;
@@ -470,11 +492,12 @@
       res.append(ligne);
       try {
         const p = { lot, token: it.token, action: it.action, cep: it.cep, demande: it.demande, note: it.note };
-        if (it.photoId && it.type === 'Terrain' && (it.action === 'Posé' || it.action === 'Remplacé')) {
+        if (it.action === 'Déplacé') { p.depuis = it.depuis; p.etatAncien = it.etatAncien || ''; }
+        if (it.photoId && it.type === 'Terrain' && ['Posé', 'Remplacé', 'Déplacé'].includes(it.action)) {
           const img = await photoImage(it.photoId);
           const f = focusManuel[it.token] || it._auto || (window.mvTrouverEtiquette && mvTrouverEtiquette(img)) || { x: 0.5, y: 0.22 };
           p.focus = [f.x, f.y];
-          if (it.action === 'Posé' && it.actionDemande === 'Création') {
+          if (it.action === 'Déplacé' || it.action === 'Posé' && it.actionDemande === 'Création') {
             ligne.textContent = '🎨 ' + (i + 1) + '/' + a.length + ' — carte pour ' + (it.nomDemande || '') + '…';
             p.carte = await mvDessinerCarte({ cep: it.cep, nom: it.nomDemande || '', photo: img, focus: f });
           }
@@ -851,6 +874,7 @@
 
   const LIB = {
     'Posé': ['🏷', 'Étiquette posée'], 'Remplacé': ['🔁', 'Étiquette renouvelée'], 'Retiré': ['✕', 'Étiquette retirée'],
+    'Déplacé': ['🔀', 'Arrivé'], 'Départ': ['🔀', 'Déplacé'],
     'Imprimée': ['🖨', 'Étiquette imprimée'], 'Demande': ['✉', 'Demande']
   };
   async function historiqueFiche(d, f) {
@@ -869,6 +893,8 @@
       const l = LIB[x.type] || ['•', x.type];
       let t = l[1];
       if (x.type === 'Demande') t += ' : ' + String(x.action || '').toLowerCase();
+      if (x.type === 'Déplacé' && x.autre) t += ' du cep ' + x.autre;
+      if (x.type === 'Départ' && x.autre) t += ' vers le cep ' + x.autre;
       let sous = x.nom || '';
       if (x.format && /ancien/i.test(x.format)) sous += ' · ancien format';
       if (x.id) sous += ' (' + x.id + ')';
@@ -877,18 +903,19 @@
     const pd = PDATES()[cep];
     if (pd) { const p = String(pd).split('|'); ev.push({ date: p[0], ico: '📷', t: 'Photo prise le ' + frDate(p[0]), sous: p[1] ? 'Photo de contrôle sur place' : 'Photo sur place (photos Amazon)', type: 'Photo' }); }
     if (r.source) ev.push({ date: '2026-11-15', ico: '📋', t: 'Sur la liste du registre', sous: r.source, type: 'Liste', nom: r.source });
-    const RANG = { Liste: 0, Photo: 1, Demande: 2, 'Imprimée': 3, 'Posé': 4, 'Remplacé': 4, 'Retiré': 5 };
+    const RANG = { Liste: 0, Photo: 1, Demande: 2, 'Imprimée': 3, 'Posé': 4, 'Remplacé': 4, 'Déplacé': 4, 'Retiré': 5, 'Départ': 5 };
     ev.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (RANG[a.type] || 0) - (RANG[b.type] || 0));
     // Parrains successifs, dans l'ordre
     const parr = [];
     ev.forEach(x => {
       const cur = parr[parr.length - 1], ouvert = cur && !cur.fin;
-      if ((x.type === 'Posé' || x.type === 'Remplacé' || x.type === 'Liste') && x.nom) {
+      if (['Posé', 'Remplacé', 'Déplacé', 'Liste'].includes(x.type) && x.nom) {
         if (ouvert && cleNomMv(cur.nom) === cleNomMv(x.nom)) return;
         if (ouvert && x.type !== 'Liste') cur.fin = x.date;
         if (ouvert && x.type === 'Liste') return;
         parr.push({ nom: x.nom, debut: x.date, depuisListe: x.type === 'Liste' });
-      } else if (x.type === 'Retiré' && ouvert) cur.fin = x.date || '?';
+      } else if ((x.type === 'Retiré' || x.type === 'Départ') && ouvert) cur.fin = x.date || '?';
+      else if (x.type === 'Départ') parr.push({ nom: x.nom, debut: '', fin: x.date || '?', depuisListe: true });
     });
     h.replaceChildren(el('h4', 'Historique'));
     const encours = (r.ev || []).filter(x => x.type === 'En cours');

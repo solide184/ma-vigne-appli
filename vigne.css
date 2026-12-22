@@ -87,3 +87,17 @@ button.mvAnnuler{width:100%;margin-top:6px}
 .mvFmtB{display:flex;gap:6px}.mvFmtB button{flex:1;margin:0;padding:10px 6px;font-size:13px;border-radius:12px;border:1px solid #bd9755;background:#fffaf0;color:#590b1e}
 .mvFmtB button.on{background:#590b1e;color:#fff;border-color:#590b1e}
 .mvFmtM{margin:6px 0 0;font-size:13px;color:#6b5a44}
+
+/* Intervention : observation à part, déplacement de cep */
+#obsBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:0 0 12px;padding:4px 12px;min-height:58px;border:1.5px dashed var(--gold);border-radius:18px;background:#fffdfa;color:var(--deep);font-size:16px;font-weight:700}
+#obsBtn img{width:52px}
+#obsBtn.on{background:linear-gradient(140deg,#f6e3bd,#e9cf9a);color:var(--wine);border-style:solid;box-shadow:0 0 0 3px var(--wine) inset}
+#depInfo{margin:10px 0;padding:10px 12px;border:1.5px solid var(--gold);border-radius:14px;background:#fffaf1;text-align:center;color:var(--deep)}
+#depInfo.attention{border-color:#c62f3a;background:#fff6f3;color:#a01c2c}
+#depInfo .depCeps{font-size:26px;font-weight:800;color:var(--wine)}
+.depEtats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.depEtats button{margin:0;padding:12px 6px;min-height:52px;font-size:15px;font-weight:700;border:1.5px solid var(--gold);border-radius:14px;background:#fffaf1;color:var(--deep)}
+.depEtats button.on{background:linear-gradient(140deg,#f6e3bd,#e9cf9a);color:var(--wine);box-shadow:0 0 0 3px var(--wine) inset}
+.depRapport{font-weight:700;color:var(--wine);margin:4px 0}
+button.mvDep{font-size:15px;padding:10px}
+.mvEvt.t_Déplacé::before{background:#590b1e}.mvEvt.t_Départ::before{background:#9a5b00}
