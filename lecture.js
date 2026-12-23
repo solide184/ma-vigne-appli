@@ -119,7 +119,8 @@
       if (z.L / z.h < 1.6 && ecartAngle(z.ang, ang) > 0.8) { const t = z.L; z.L = z.h; z.h = t; } z.ang = ang;
     }
     // sens de lecture : à l'endroit ou tête en bas ? on garde le mieux lu
-    const e1 = await lire(m, src, long, false), e2 = await lire(m, src, long, true);
+    const e1 = await lire(m, src, long, false), clair = e1.c > 0.93 && (norme(e1.t).match(/[A-Z]/g) || []).length >= 4;   // lu très nettement : inutile d'essayer à l'envers
+    const e2 = clair ? { t: '', c: 0 } : await lire(m, src, long, true);
     const f = e => e.c * Math.min(4, norme(e.t).length), dt = f(e2) > f(e1), sens = dt ? -1 : 1;
     const ls = [];
     for (const z of g) { const l = z === long ? (dt ? e2 : e1) : await lire(m, src, z, dt); ls.push({ t: l.t, c: l.c, u: sens * (z.cx * co + z.cy * si), v: sens * (z.cy * co - z.cx * si), h: z.h }); }
@@ -137,9 +138,9 @@
 
   // Regarde une photo (ou sa moitié haute) et lit les étiquettes les plus visibles.
   // « seule » : photo d'un poteau dans la vigne → on ne garde que celui du premier plan, pas les voisins.
-  async function passe(m, src, zone, grand, seule) {
+  async function passe(m, src, zone, grand, seule, deja) {
     const [X, Y, W, H] = zone, k = grand / Math.max(W, H);
-    let zones = (await reperer(m, src, X, Y, W, H, grand)).filter(z => z.h * k > 6);
+    let zones = (deja || await reperer(m, src, X, Y, W, H, grand)).filter(z => z.h * k > 6);
     if (seule) zones = zones.filter(z => z.L / z.h < 1.4 || ecartAngle(z.ang, 0) < 0.6);   // les poteaux eux-mêmes ne sont pas du texte
     let gs = grouper(zones); if (!gs.length) return [];
     const poids = g => { const b = boite(g, 0), cx = (b.x + b.w / 2 - X) / W; return taille(g) * (1 - (seule ? 0.8 : 0.4) * Math.min(1, 2 * Math.abs(cx - 0.5))) * Math.min(1, 0.6 + 0.2 * g.length); };
@@ -147,19 +148,27 @@
     gs.sort((p, q) => poids(q) - poids(p)); gs = seule ? gs.slice(0, 5) : gs.filter(g => taille(g) >= 0.45 * max).slice(0, 24);
     const out = [];
     for (let g of gs) {
+      let net = k;   // finesse de l’image réellement lue (poteau seul : les voisins ne doivent pas passer pour nets)
       const t = taille(g), b0 = boite(g, 0); if (out.some(o => dans({ cx: b0.x + b0.w / 2, cy: b0.y + b0.h / 2 }, o.boite))) continue;
       if (t * k < 30) {   // écrit petit : on regarde de plus près
         const b = boite(g, 2.2 * t), x = Math.max(0, b.x), y = Math.max(0, b.y), w = Math.min(X + W, b.x + b.w) - x, h = Math.min(Y + H, b.y + b.h) - y;
         const pres = grouper((await reperer(m, src, x, y, w, h, 416)).filter(z => z.h > 0.35 * t && z.h < 2 * t && (!seule || z.L / z.h < 1.4 || ecartAngle(z.ang, 0) < 0.6)));
         const meme = pres.filter(q => q.some(z => dans(z, boite(g, 0.3 * t))));
-        if (meme.length) { const q = meme.reduce((a, c) => c.length > a.length ? c : a); if (q.length >= g.length) g = q; }
+        if (meme.length) { const q = meme.reduce((a, c) => c.length > a.length ? c : a); if (q.length >= g.length) { g = q; if (seule) net = 416 / Math.max(w, h); } }
       }
       const l = await lireGroupe(m, src, g);
       if (!l.lignes.length) continue;
-      const o = { lignes: l.lignes, plaque: l.plaque, c: l.c, cadre: l.cadre, boite: boite(g, 0), t: taille(g), k };
+      const o = { lignes: l.lignes, plaque: l.plaque, c: l.c, cadre: l.cadre, boite: boite(g, 0), t: taille(g), k: net };
       out.push(o); if (seule && lettres(o) >= 3) return [o];
     }
     return out;
+  }
+  // Écriture petite, et aucune autre étiquette de taille voisine (sauf la plaque juste au-dessus)
+  function unSeul(zones, k, W) {
+    const gs = grouper(zones.filter(z => z.h * k > 6)).map(g => ({ t: taille(g), b: boite(g, 0) })).sort((p, q) => q.t - p.t), a = gs[0]; if (!a || a.t * k >= 30) return false;
+    const m = b => b.x + b.w / 2;
+    if (Math.abs(m(a.b) / W - 0.5) > 0.2) return false;   // sur le côté : sans doute un voisin, celui du milieu n'a pas été vu
+    return !gs.some(g => g !== a && g.t > 0.75 * a.t && !(Math.abs(m(g.b) - m(a.b)) < 2.5 * a.t && Math.abs(g.b.y - a.b.y) < 8 * a.t));
   }
   const net = l => Math.max(0, ...l.map(o => lettres(o) >= 3 && o.t * o.k >= 16 ? o.c : 0));
 
@@ -170,11 +179,13 @@
   // Lit toutes les étiquettes de la photo → [{lignes, plaque}], de haut en bas
   async function lirePhoto(src) {
     const m = await charger(), W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
-    const zs = (await reperer(m, src, 0, 0, W, H, 640)).filter(z => z.L / z.h > 1.4); let debout = 0, couche = 0;
+    const tout = await reperer(m, src, 0, 0, W, H, 960), zs = tout.filter(z => z.L / z.h > 1.4 && z.L / z.h < 9); let debout = 0, couche = 0;
     for (const z of zs) if (ecartAngle(z.ang, 0) > Math.PI / 4) debout += z.L * z.h; else couche += z.L * z.h;
     let l = [];
-    if (debout > couche) { const c = tourner(src, W, H); l = await passe(m, c, [0, 0, H, W], 960, false); l.forEach(o => { o.cadre.tourne = true; }); c.width = c.height = 0; }
-    if (net(l) < 0.75) { const d = await passe(m, src, [0, 0, W, H], 960, false); if (net(d) > net(l)) l = d; }
+    // un poteau nettement devant les autres : on va droit à lui, sans lire les voisins
+    if (unSeul(tout, 960 / Math.max(W, H), W)) { const p = await passe(m, src, [0, 0, W, H], 960, true, tout); if (net(p) > 0.85) l = p; }
+    if (!l.length && debout > couche) { const c = tourner(src, W, H); l = await passe(m, c, [0, 0, H, W], 960, false); l.forEach(o => { o.cadre.tourne = true; }); c.width = c.height = 0; }
+    if (net(l) < 0.75) { const d = await passe(m, src, [0, 0, W, H], 960, false, tout); if (net(d) > net(l)) l = d; }
     if (net(l) < 0.75) { const p = await passe(m, src, [0, 0, W, Math.min(H, Math.round(W * 0.95))], 1088, true); if (p.length) l = p; }
     const tm = Math.max(0, ...l.map(o => o.t));
     // moins de 3 lettres lues : ce n'est pas une étiquette (le nom le plus court du registre en a 3)
@@ -200,7 +211,7 @@
 
   // Lecture rapide pour la caméra en direct : une seule étiquette, celle du milieu de l'image, sans agrandissement.
   async function lireVite(src) {
-    const m = await charger(), W = src.width, H = src.height, G = 480, k = G / Math.max(W, H);
+    const m = await charger(), W = src.width, H = src.height, G = 416, k = G / Math.max(W, H);
     const gs = grouper((await reperer(m, src, 0, 0, W, H, G)).filter(z => z.h * k > 9));
     const milieu = g => { const b = boite(g, 0); return Math.hypot((b.x + b.w / 2) / W - 0.5, (b.y + b.h / 2) / H - 0.5); };
     const lus = [], poids = g => taille(g) * Math.max(0.1, 1 - 1.4 * milieu(g)); let plaque = 0;
@@ -212,6 +223,7 @@
     const o = lus.find(x => lettres(x) >= 3); if (!o) return [];
     // la plaque ne compte que si elle est juste au-dessus, sur le même poteau
     if (!o.plaque && Math.abs(o.cadre.ang) < 0.4) o.plaque = plaque;
+    if (!o.plaque && Math.abs(o.cadre.ang) < 0.4 && lettres(o) <= 6) o.plaque = await chercherPlaque(m, src, o, W, H);   // nom court, souvent porté par plusieurs ceps
     return [o];
   }
 
@@ -263,6 +275,7 @@
   }
 
   if (!page) global.onmessage = async e => {
+    if (e.data.chauffe) { charger().catch(() => {}); return; }
     const { n, image } = e.data;
     try { const r = await (e.data.vite ? lireVite : lirePhoto)(image); image.close(); global.postMessage({ n, r }); }
     catch (x) { global.postMessage({ n, err: String(x && x.message || x) }); }

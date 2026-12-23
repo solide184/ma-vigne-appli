@@ -13,9 +13,16 @@
   let info = '', enCours = false, pret = null, ouvrier = null, attente = null, repos = 0, essai = 0, cible = '', suivi = null, file = Promise.resolve();
 
   // ---------------------------------------------------------------- lecture en arrière-plan
+  // Fichiers déjà gardés par sw.js : rien à relire, le scanner démarre tout de suite.
+  async function dejaLa() {
+    try {
+      const l = await Promise.all(FICHIERS.map(f => caches.match(new URL('lecture/' + f, location.href).pathname))); return l.every(Boolean);
+    } catch (e) { return false; }
+  }
   // Premier usage : télécharge les fichiers de lecture (ensuite ils restent dans le téléphone).
   function preparer() {
     if (!pret) pret = (async () => {
+      if (await dejaLa()) return;
       let recu = 0;
       for (const f of FICHIERS) {
         const r = await fetch('lecture/' + f); if (!r.ok) throw new Error('téléchargement');
@@ -24,6 +31,16 @@
       }
     })().catch(e => { pret = null; throw e; });
     return pret;
+  }
+  function creer() {
+    if (ouvrier) return;
+    ouvrier = new Worker('lecture.js');
+    ouvrier.onmessage = e => { const a = attente; attente = null; if (a) e.data.err ? a.non(new Error(e.data.err)) : a.oui(e.data.r); };
+    ouvrier.onerror = () => { const a = attente; attente = null; ouvrier = null; if (a) a.non(new Error('lecture')); };
+  }
+  function chauffer() {   // charge la lecture pendant que la caméra s'ouvre
+    if (ouvrier || typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return;
+    creer(); ouvrier.postMessage({ chauffe: true }); clearTimeout(repos); repos = setTimeout(fermer, 60000);
   }
   function fermer() {   // rend la mémoire au téléphone (l'appareil photo de l'écran Intervention en a besoin)
     clearTimeout(repos);
@@ -37,11 +54,7 @@
     clearTimeout(repos);
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return mvLecture.lirePhoto(toile);
     const image = await createImageBitmap(toile);
-    if (!ouvrier) {
-      ouvrier = new Worker('lecture.js');
-      ouvrier.onmessage = e => { const a = attente; attente = null; if (a) e.data.err ? a.non(new Error(e.data.err)) : a.oui(e.data.r); };
-      ouvrier.onerror = () => { const a = attente; attente = null; ouvrier = null; if (a) a.non(new Error('lecture')); };
-    }
+    creer();
     try {
       return await new Promise((oui, non) => { attente = { oui, non }; ouvrier.postMessage({ image, vite: !!vite }, [image]); });
     } catch (e) {
@@ -193,8 +206,8 @@
   async function lireImage(toile) {
     const [o] = await lire(toile, true); if (!o) return null;
     const r = mvLecture.rattacher(o, fiches()), a = r.choix[0], f = a && fiche(a.cep), texte = o.lignes.join(' ');
-    return { sur: r.sur && !!f, texte, choix: r.choix.length, cep: a ? a.cep : '', nom: a ? a.nom : '', place: f ? place(f) : '',
+    return { sur: r.sur && !!f, fort: r.sur && !!f && a.accord > 0 && a.texte > 0.9 && o.c > 0.9, texte, choix: r.choix.length, cep: a ? a.cep : '', nom: a ? a.nom : '', place: f ? place(f) : '',
       garder: () => ranger({ vig: mvLecture.vignette(toile, o.cadre), texte, choix: [{ cep: a.cep, nom: a.nom }], cep: a.cep }) };
   }
-  window.mvScanner = { installer, scanner, dessiner, lireImage, preparer: f => { suivi = f; return preparer(); } };
+  window.mvScanner = { installer, scanner, dessiner, lireImage, chauffer, preparer: f => { suivi = f; return preparer(); } };
 })();
