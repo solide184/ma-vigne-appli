@@ -198,6 +198,23 @@
     return 0;
   }
 
+  // Lecture rapide pour la caméra en direct : une seule étiquette, celle du milieu de l'image, sans agrandissement.
+  async function lireVite(src) {
+    const m = await charger(), W = src.width, H = src.height, G = 480, k = G / Math.max(W, H);
+    const gs = grouper((await reperer(m, src, 0, 0, W, H, G)).filter(z => z.h * k > 9));
+    const milieu = g => { const b = boite(g, 0); return Math.hypot((b.x + b.w / 2) / W - 0.5, (b.y + b.h / 2) / H - 0.5); };
+    const lus = [], poids = g => taille(g) * Math.max(0.1, 1 - 1.4 * milieu(g)); let plaque = 0;
+    for (const g of gs.sort((a, b) => poids(b) - poids(a)).slice(0, 3)) {
+      const l = await lireGroupe(m, src, g); plaque = plaque || l.plaque;
+      if (l.lignes.length) lus.push({ lignes: l.lignes, plaque: l.plaque, c: l.c, cadre: l.cadre, boite: boite(g, 0), t: taille(g), k });
+      if (lus.length && plaque) break;
+    }
+    const o = lus.find(x => lettres(x) >= 3); if (!o) return [];
+    // la plaque ne compte que si elle est juste au-dessus, sur le même poteau
+    if (!o.plaque && Math.abs(o.cadre.ang) < 0.4) o.plaque = plaque;
+    return [o];
+  }
+
   function norme(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, ''); }
   // Plus petit nombre d'erreurs pour retrouver le morceau lu quelque part dans le nom (les bords de l'étiquette tournent autour du poteau)
   function erreurs(lu, nom) {
@@ -247,9 +264,9 @@
 
   if (!page) global.onmessage = async e => {
     const { n, image } = e.data;
-    try { const r = await lirePhoto(image); image.close(); global.postMessage({ n, r }); }
+    try { const r = await (e.data.vite ? lireVite : lirePhoto)(image); image.close(); global.postMessage({ n, r }); }
     catch (x) { global.postMessage({ n, err: String(x && x.message || x) }); }
   };
 
-  global.mvLecture = { vignette, charger, reperer, grouper, lirePhoto, rattacher, ressemblance, numeroPlaque, positions };
+  global.mvLecture = { vignette, charger, reperer, grouper, lirePhoto, lireVite, rattacher, ressemblance, numeroPlaque, positions };
 })(typeof window !== 'undefined' ? window : globalThis);

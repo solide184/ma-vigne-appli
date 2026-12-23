@@ -651,11 +651,11 @@
       try { statsEtiquettes(box.querySelector('.cartoInd:last-of-type') || box); } catch (e) { console.warn('stats', e); }
       return r;
     };
-    // Rang : repère les ceps à l'ancien format « à renouveler » et propose de préparer le plateau du rang.
+    // Rang : repère les étiquettes V1 et celles à refaire.
     const sceneOrig = window.cartoScene;
     if (typeof sceneOrig === 'function') window.cartoScene = function (R) {
       const r = sceneOrig.apply(this, arguments);
-      try { marquerRang(R, admin); } catch (e) { console.warn('rang', e); }
+      try { marquerRang(R); } catch (e) { console.warn('rang', e); }
       return r;
     };
     const ficheOrig = window.cartoFiche;
@@ -672,47 +672,25 @@
           fig.append(b);
         }
       } catch (e) {}
-      try { if (admin) choixFormat(d, f); } catch (e) { console.warn('format', e); }
+      try { if (admin) etiquetteFiche(d, f); } catch (e) { console.warn('étiquette', e); }
       try { historiqueFiche(d, f); } catch (e) { console.warn('historique', e); }
       return r;
     };
   }
 
-  const aRenouv = f => /^À renouveler/i.test((f.inv && f.inv.suite) || '') && !(f.inv && f.inv.demande);
   // Cep qui porte encore une étiquette à l'ancien format : entouré sur la carte
   const estV1 = f => !!f.inv && ['occupe', 'poser', 'retirer'].includes(f.k) && formatEtiquette(f) === 'v1';
   window.mvEstV1 = estV1;
-  function marquerRang(R, admin) {
+  function marquerRang(R) {
     const box = $('cartoRang'); if (!box || !R) return;
     const pieds = box.querySelectorAll('.cPied');
     R.ceps.forEach((f, i) => {
       if (!pieds[i]) return;
-      if (aRenouv(f)) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à renouveler', 'mvV1Badge')); }
-      else if (/^Plateau demandé/i.test((f.inv && f.inv.suite) || '') && f.inv.demande) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 · plateau demandé', 'mvV1Badge')); }
-      else if (estV1(f)) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à remplacer', 'mvV1Badge')); }
-      else { const x = reimpression(f); if (x) pieds[i].append(el('span', x.fabrication === 'Imprimé' ? 'V2 réimprimée' : 'V2 à réimprimer', 'mvV1Badge mvV2Badge')); }
+      const x = renouvellement(f), v1 = estV1(f);
+      if (v1) pieds[i].classList.add('mvV1');
+      if (x) pieds[i].append(el('span', x.fabrication === 'Imprimé' ? 'à remplacer' : x.fabrication === 'À préparer' ? 'à réimprimer' : 'sur le plateau', 'mvV1Badge mvAFaire'));
+      else if (v1) pieds[i].append(el('span', 'V1', 'mvV1Badge'));
     });
-    const liste = R.ceps.filter(aRenouv);
-    if (!liste.length) return;
-    const bx = el('div', null, 'mvRangRenouv');
-    bx.append(el('div', '🔁 ' + liste.length + ' étiquette' + (liste.length > 1 ? 's' : '') + ' à l’ancien format à renouveler dans ce rang', 'mvRRT'));
-    bx.append(el('div', liste.map(f => f.cep + ' ' + ((f.v && f.v.titre) || '')).join(' · '), 'mvRRL'));
-    if (admin) {
-      const b = el('button', '🖨 Préparer le plateau de ce rang', 'primary'); b.type = 'button';
-      const m = el('p', '', 'mvRRM');
-      b.onclick = () => confirmer(b, 'Créer ' + liste.length + ' demande' + (liste.length > 1 ? 's' : '') + ' de renouvellement', async () => {
-        b.disabled = true; m.textContent = 'Création des demandes…';
-        try {
-          const r = await api('preparerRang', [R.r]);
-          m.textContent = '✓ ' + r.demandes.length + ' demande' + (r.demandes.length > 1 ? 's' : '') + ' créée' + (r.demandes.length > 1 ? 's' : '') + ' (' + r.lot + '). Claude prépare le plateau 3MF.';
-          R.ceps.forEach(f => { const d = r.demandes.find(x => x.cep === f.cep); if (d && f.inv) { f.inv.demande = d.id; f.inv.suite = 'Plateau demandé (' + d.id + ')'; } });
-          box.querySelectorAll('.mvV1Badge').forEach(x => { x.textContent = 'plateau demandé'; });
-        } catch (e) { b.disabled = false; m.textContent = 'Non fait : ' + e.message; }
-      });
-      bx.append(b, m);
-    }
-    const res = box.querySelector('.cRangRes');
-    if (res) res.after(bx); else box.prepend(bx);
   }
   // Les compteurs, la carte et le rang sont redessinés quand la fiche se ferme, sans perdre l'endroit où on était.
   function rafraichirCarteALaFermeture(d) {
@@ -737,63 +715,47 @@
     const st = cartoStatut(f); f.k = st.k; f.v = st.v;
     if (f.el) f.el.setAttribute('class', cartoClasse(f));
   }
-  // Étiquette V2 à refaire : une demande de réimpression, qui part avec le prochain plateau.
+  // Étiquette du cep : la faire réimprimer (V1 ou V2), annuler la demande, ou noter qu'elle est déjà posée.
   const ouverte = t => !['Posé', 'Remplacé', 'Retiré', 'Annulé'].includes(t.terrain);
-  const reimpression = f => (f.travaux || []).find(t => cartoReimpression(t) && ouverte(t));
-  function reimprimerV2(bx, f) {
-    const x = reimpression(f);
-    if (!x && (f.k !== 'occupe' || f.inv.demande || (f.travaux || []).some(ouverte))) return;   // une autre demande est déjà en cours
-    const z = el('div', null, 'mvReimp'), m = el('p', '');
-    const b = el('button', x ? 'Annuler la réimpression' : '🖨 Réimprimer cette étiquette'); b.type = 'button';
-    if (x) m.textContent = '🖨 Réimpression ' + x.id + ' : ' + (x.fabrication === 'Imprimé' ? 'imprimée, à poser.' : x.fabrication === 'À préparer' ? 'demandée, elle partira avec le prochain plateau.' : 'déjà sur un plateau (' + x.fabrication + ').');
-    else m.textContent = 'Étiquette abîmée ou à refaire ?';
-    b.onclick = () => confirmer(b, x ? 'Confirmer l’annulation' : 'Confirmer la réimpression', async () => {
-      b.disabled = true; b.classList.remove('mvConfirme'); b.textContent = 'Enregistrement…';
-      try {
-        const r = await api(x ? 'annulerReimpression' : 'reimprimer', [f.cep]);
-        majFiche(f, r); window.cartoFiche(f); rafraichirCarteALaFermeture($('cartoFiche'));
-        const m2 = document.querySelector('#cartoFiche .mvFmtM');
-        if (m2) m2.textContent = x ? '✓ Réimpression ' + r.id + ' annulée.' + (x.fabrication === '3MF préparé' ? ' Elle est encore dans le fichier du plateau : retire-la dans Bambu.' : '') : '✓ Envoyée en réimpression.';
-      } catch (e) { b.disabled = false; b.textContent = x ? 'Annuler la réimpression' : '🖨 Réimprimer cette étiquette'; m.textContent = 'Non enregistré : ' + e.message; }
-    });
-    z.append(m, b); bx.append(z);
-  }
-  function choixFormat(d, f) {
-    const porte = f.inv && (f.k === 'occupe' || f.k === 'retirer' || (f.k === 'poser' && (f.travaux || []).some(t => t.action === 'Renouvellement')));
-    if (!porte) return;
-    const cur = formatEtiquette(f);
-    const bx = el('div', null, 'mvFmtChoix');
-    bx.append(el('div', 'Format de l’étiquette sur le terrain', 'mvFmtT'));
-    const bs = el('div', null, 'mvFmtB');
-    const msg = el('p', cur === '?' ? 'Pas encore vérifié.' : '', 'mvFmtM');
-    [['V1', 'v1', 'V1 · ancien format (à renouveler)'], ['V2', 'v2', 'V2 · nouveau format']].forEach(([code, k, lib]) => {
-      const b = el('button', lib, cur === k ? 'on' : ''); b.type = 'button';
-      b.onclick = async () => {
-        // V2 déjà choisi mais une étiquette reste « à poser » : on peut le choisir à nouveau pour fermer la demande
-        if (cur === k && !(code === 'V2' && f.k === 'poser')) return;
-        bs.querySelectorAll('button').forEach(x => { x.disabled = true; }); msg.textContent = 'Enregistrement…';
+  const renouvellement = f => (f.travaux || []).find(t => t.action === 'Renouvellement' && ouverte(t));
+  function etiquetteFiche(d, f) {
+    const x = renouvellement(f);
+    if (!f.inv || !x && (f.k !== 'occupe' || f.inv.demande || (f.travaux || []).some(ouverte))) return;   // cep sans parrain, ou autre demande en cours
+    const bx = el('div', null, 'mvFmtChoix mvReimp'), m = el('p', '', 'mvFmtM');
+    bx.append(el('div', 'Étiquette' + ({ v1: ' V1 · ancien format', v2: ' V2 · nouveau format' }[formatEtiquette(f)] || ''), 'mvFmtT'), m);
+    m.textContent = !x ? 'Ancienne, abîmée ou à refaire ?'
+      : '🖨 Réimpression ' + x.id + ' : ' + (x.fabrication === 'Imprimé' ? 'imprimée, à poser.' : x.fabrication === 'À préparer' ? 'demandée, elle partira avec le prochain plateau.' : 'déjà sur un plateau (' + x.fabrication + ').');
+    const bouton = (texte, question, fn, fait) => {
+      const b = el('button', texte); b.type = 'button';
+      b.onclick = () => confirmer(b, question, async () => {
+        const tous = bx.querySelectorAll('button'); tous.forEach(y => { y.disabled = true; });
+        b.classList.remove('mvConfirme'); b.textContent = 'Enregistrement…';
         try {
-          const r = await api('changerFormat', [f.cep, code]);
-          majFiche(f, r);
-          window.cartoFiche(f);
-          const m2 = document.querySelector('#cartoFiche .mvFmtM');
-          if (m2) m2.textContent = '✓ Enregistré' + (r.pose ? ' : le cep sort de « à poser », renouvellement ' + r.pose + ' noté fait.' : r.annule ? ' : le cep sort de « à poser », demande ' + r.annule + ' annulée.' : r.rouverte ? ' : le renouvellement ' + r.rouverte + ' est de nouveau à poser.' : '.');
-          rafraichirCarteALaFermeture(d);
-        } catch (e) { bs.querySelectorAll('button').forEach(x => { x.disabled = false; }); msg.textContent = 'Non enregistré : ' + e.message; }
-      };
-      bs.append(b);
-    });
-    bx.append(bs, msg);
-    if (cur === 'v2') reimprimerV2(bx, f);
+          const r = await api(fn, [f.cep]);
+          majFiche(f, r); window.cartoFiche(f); rafraichirCarteALaFermeture($('cartoFiche'));
+          let m2 = document.querySelector('#cartoFiche .mvFmtM');
+          if (m2) m2.textContent = '✓ ' + fait(r) + (fn === 'reimprimer' ? '' : ' ' + m2.textContent);
+        } catch (e) { tous.forEach(y => { y.disabled = false; }); b.textContent = texte; m.textContent = 'Non enregistré : ' + e.message; }
+      });
+      bx.append(b);
+    };
+    if (!x) bouton('🖨 Réimprimer cette étiquette', 'Confirmer la réimpression', 'reimprimer', r => 'Envoyée en réimpression (' + r.id + '), elle partira avec le prochain plateau.');
+    else {
+      if (x.fabrication !== 'À préparer') bouton('✓ Elle est déjà posée', 'Confirmer : déjà posée', 'dejaPosee', r => r.id + ' notée posée.');
+      bouton('Annuler la réimpression', 'Confirmer l’annulation', 'annulerReimpression', r => 'Réimpression ' + r.id + ' annulée.' + (x.fabrication === '3MF préparé' ? ' Elle est encore dans le fichier du plateau : retire-la dans Bambu.' : ''));
+    }
     const ref = d.querySelector('.cfSig') || d.querySelector('.cfHist');
     if (ref) ref.before(bx); else d.append(bx);
   }
+  // Format V1/V2, seulement pour suivre l'avancement (repères et statistiques) : relevé sur les photos ou déduit des poses.
+  // À retirer quand tout le parc sera en V2 : formatEtiquette, estV1, mvEstV1, le format dans le titre de la fiche, la tuile « Format des étiquettes » et la légende de la carte.
   function formatEtiquette(f) {
     const fmt = String((f.inv && f.inv.format) || '');
-    if (/vérifié/i.test(fmt)) return /ancien/i.test(fmt) ? 'v1' : 'v2';   // choix fait à la main dans la fiche
     const tr = (f.travaux || []).filter(t => ['Posé', 'Remplacé'].includes(t.terrain));
+    const vu = fmt.match(/vérifié le (\d\d)\/(\d\d)\/(\d{4})/);   // constaté par Renaud, sauf si une étiquette a été posée depuis
+    if (vu && !tr.some(t => (t.dateIntervention || '') >= vu[3] + '-' + vu[2] + '-' + vu[1])) return /ancien/i.test(fmt) ? 'v1' : 'v2';
     const neuf = tr.some(t => !/historique/i.test(t.lot || '') && (t.action === 'Création' || t.action === 'Renouvellement'));
-    const aRenouveler = (f.travaux || []).some(t => t.action === 'Renouvellement' && !cartoReimpression(t) && !['Posé', 'Remplacé', 'Annulé'].includes(t.terrain));
+    const aRenouveler = (f.travaux || []).some(t => t.action === 'Renouvellement' && !/^Réimpression/.test(t.lot || '') && !['Posé', 'Remplacé', 'Annulé'].includes(t.terrain));
     if (neuf) return 'v2';
     if (aRenouveler || /ancien/i.test(fmt) || /^À renouveler/i.test((f.inv && f.inv.suite) || '')) return 'v1';
     if (/r[ée]cent|nouveau/i.test(fmt)) return 'v2';
@@ -812,10 +774,10 @@
     });
     const t1 = el('div', null, 'ciTuile'); t1.append(el('div', String(sansPhoto), 'ciVal'), el('div', 'Ceps parrainés sans photo', 'ciLab'),
       el('div', 'sur ' + nbParr + ' ceps parrainés à jour · + ' + sansPhotoRenouv + ' en attente de renouvellement sans photo (photo prise à la pose)', 'ciDet'));
-    const t2 = el('div', null, 'ciTuile');
+    const t2 = el('div', null, 'ciTuile mvTuileFormat');
     t2.append(el('div', 'Format des étiquettes', 'ciLab'));
     const l = el('div', null, 'mvFmt');
-    [['v2', 'V2 nouveau format'], ['v1', 'V1 ancien format'], ['?', 'pas encore vérifié']].forEach(([k, lib]) => { const r = el('div', null, 'mvFmtL f_' + (k === '?' ? 'nv' : k)); r.append(el('b', String(c[k])), el('span', lib)); l.append(r); });
+    [['v2', 'V2 nouveau format'], ['v1', 'V1 ancien format'], ['?', 'pas encore photographié']].forEach(([k, lib]) => { const r = el('div', null, 'mvFmtL f_' + (k === '?' ? 'nv' : k)); r.append(el('b', String(c[k])), el('span', lib)); l.append(r); });
     t2.append(l);
     bx.append(t1, t2);
   }
