@@ -241,6 +241,7 @@
       if (admin && ids && ids.length) api('majDonnees', [ids.map(id => ({ op: 'envoye', id: id, v: val }))]).catch(() => {});
       return r;
     };
+    try { window.mvScanner && mvScanner.installer(); } catch (e) { console.warn('scanner', e); }
     try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
     try { sonderDrive(Object.keys(FOC()).find(k => !/_m$/.test(k))); } catch (e) {}
     // Une carte affichée depuis le Drive (déjà envoyée) ne peut pas être recopiée en JPG : on ne tente pas.
