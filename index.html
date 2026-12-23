@@ -419,7 +419,7 @@ setTimeout(majChoixInt,300);
 setTimeout(fileReprendre,1500);
 function photoSuivante(){busy=false;$('next').hidden=true;$('next').onclick=suivante;$('send').disabled=false;verrouiller(false);try{window.scrollTo(0,0);}catch(e){}msg('Nouvelle intervention : choisis l’étiquette si besoin, prends la photo, puis Enregistrer.');try{$('photo').click();}catch(e){}}
 
-try{const v=document.createElement('div');v.textContent='version GitHub 23/12 19:30';v.style.cssText='text-align:center;font-size:12px;color:#999;margin:16px 0';document.body.append(v);}catch(e){}
+try{const v=document.createElement('div');v.textContent='version GitHub 23/12 22:20';v.style.cssText='text-align:center;font-size:12px;color:#999;margin:16px 0';document.body.append(v);}catch(e){}
 
 function afficherSyntheses(){const out=$('syntheseList');if(!out)return;out.replaceChildren();let xs=[];try{xs=JSON.parse($('synthese-data').textContent);}catch(e){}for(const x of xs){const c=document.createElement('div');c.className='reportcard';const t=document.createElement('strong');t.textContent=x.titre;c.append(t);const img=document.createElement('img');img.src=x.image;img.alt=x.titre;c.append(img);const b=document.createElement('button');b.className='primary';b.textContent='Partager la synthèse';b.onclick=async()=>{try{const bytes=Uint8Array.from(atob(x.image.split(',')[1]),ch=>ch.charCodeAt(0)),files=[new File([bytes],x.filename,{type:'image/jpeg'})];if(navigator.share&&navigator.canShare?.({files})){await navigator.share({files,title:x.titre});}else{const a=document.createElement('a');a.href=x.image;a.download=x.filename;a.click();}}catch(e){}};c.append(b);out.append(c);}}
 
@@ -457,9 +457,11 @@ function cartoSignaler(f,t,note){const quand=new Date().toISOString(),tk=nouveau
   try{fileTerrain.push({p:{type:'Terrain',token:tk,photo:imageSignal(f.cep,lib,quand),note:'SIGNALEMENT cep '+f.cep+' : '+lib+(note?' — '+note:'')+' — '+dateTransfert(quand),lot:'',cep:f.cep,action:'Observation',demande:''},essais:0});majFile();traiterFile();}catch(e){}
   const D=CARTO.D;if(D){const r=cartoStatut(f);f.k=r.k;if(f.el){f.el.setAttribute('class',cartoClasse(f));}}
   const R=D&&D.rangs.find(x=>x.r===CARTO.rang);if(R)cartoScene(R);cartoFiche(f);}
+/* Réimpression d'une V2 : le cep reste « parrainé » tant que la nouvelle étiquette n'est pas imprimée */
+function cartoReimpression(d){return d.action==='Renouvellement'&&/^Réimpression V2/.test(d.lot||'');}
 function cartoStatut(f){const v=vue(f);const sg=cartoSignaux()[f.cep];const en=v.enCours||[];const e=normaliser(v.etat||'');
   if(en.some(d=>d.action==='Suppression'||d.terrain==='À retirer'))return {k:'retirer',v};
-  if(en.some(d=>['Création','Renouvellement','Remplacement'].includes(d.action)&&d.terrain!=='Posé'))return {k:'poser',v};
+  if(en.some(d=>['Création','Renouvellement','Remplacement'].includes(d.action)&&d.terrain!=='Posé'&&!(cartoReimpression(d)&&d.fabrication!=='Imprimé')))return {k:'poser',v};
   if(sg?sg.t:cartoSignalRegistre(f))return {k:'malade',v};
   if(v.nom&&v.nom.trim())return {k:'occupe',v};
   return {k:'libre',v};}

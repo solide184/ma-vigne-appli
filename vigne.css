@@ -89,6 +89,11 @@ button.mvAnnuler{width:100%;margin-top:6px}
 .mvFmtB{display:flex;gap:6px}.mvFmtB button{flex:1;margin:0;padding:10px 6px;font-size:13px;border-radius:12px;border:1px solid #bd9755;background:#fffaf0;color:#590b1e}
 .mvFmtB button.on{background:#590b1e;color:#fff;border-color:#590b1e}
 .mvFmtM{margin:6px 0 0;font-size:13px;color:#6b5a44}
+.mvReimp{margin-top:10px;padding-top:10px;border-top:1px solid #eadcc2}
+.mvReimp p{margin:0 0 8px;font-size:13px;color:#4a3a2a}
+.mvReimp button{width:100%;margin:0;padding:12px 8px;font-size:15px;font-weight:700;border-radius:12px;border:1px solid #bd9755;background:#fffaf0;color:#590b1e}
+.mvReimp button.mvConfirme{background:#590b1e;color:#fff;border-color:#590b1e}
+.mvV2Badge{background:#590b1e}
 
 /* Intervention : observation à part, déplacement de cep */
 #obsBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:0 0 12px;padding:4px 12px;min-height:58px;border:1.5px dashed var(--gold);border-radius:18px;background:#fffdfa;color:var(--deep);font-size:16px;font-weight:700}
