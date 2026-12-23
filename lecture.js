@@ -174,7 +174,8 @@
     if (net(l) < 0.75) { const d = await passe(m, src, [0, 0, W, H], 960, false); if (net(d) > net(l)) l = d; }
     if (net(l) < 0.75) { const p = await passe(m, src, [0, 0, W, Math.min(H, Math.round(W * 0.95))], 1088, true); if (p.length) l = p; }
     const tm = Math.max(0, ...l.map(o => o.t));
-    return l.filter(o => o.t >= 0.45 * tm && lettres(o) >= 2).sort((a, b) => a.boite.y - b.boite.y || a.boite.x - b.boite.x);
+    // moins de 3 lettres lues : ce n'est pas une étiquette (le nom le plus court du registre en a 3)
+    return l.filter(o => o.t >= 0.45 * tm && lettres(o) >= 3).sort((a, b) => a.boite.y - b.boite.y || a.boite.x - b.boite.x);
   }
 
   function norme(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, ''); }
@@ -208,10 +209,18 @@
 
   // Vignette de l'étiquette lue, redressée → image (data URL)
   function vignette(src, cadre) {
-    const l = 360, h = 130, c = toile(l, h), g = c.getContext('2d'), H = src.naturalHeight || src.height;
+    const l = 360, h = 130, c = toile(l, h), g = c.getContext('2d'), W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
     const k = Math.min(l / (cadre.L + 1.2 * cadre.h), h / (1.7 * cadre.h));
-    g.imageSmoothingQuality = 'high'; g.fillStyle = '#222'; g.fillRect(0, 0, l, h);
-    g.translate(l / 2, h / 2); g.scale(k, k); g.rotate(-cadre.ang); g.translate(-cadre.cx, -cadre.cy);
+    // étiquette au bord de la photo : on décale le cadre vers l'intérieur, sans couper le texte ;
+    // s'il reste du vide, il prend la couleur de la carte (jamais une bande noire)
+    const co = Math.cos(cadre.ang), si = Math.sin(cadre.ang), a = Math.abs(co), b = Math.abs(si), w2 = l / k / 2, h2 = h / k / 2;
+    const [LP, HP] = cadre.tourne ? [H, W] : [W, H], ax = w2 * a + h2 * b, ay = w2 * b + h2 * a;
+    const vers = (x, m, t) => 2 * m > t ? t / 2 : Math.min(t - m, Math.max(m, x)), borne = (x, m) => Math.min(m, Math.max(-m, x));
+    const dx = vers(cadre.cx, ax, LP) - cadre.cx, dy = vers(cadre.cy, ay, HP) - cadre.cy;
+    const du = borne(dx * co + dy * si, Math.max(0, w2 - cadre.L / 2)), dv = borne(dy * co - dx * si, Math.max(0, h2 - cadre.h / 2));
+    const cx = cadre.cx + du * co - dv * si, cy = cadre.cy + du * si + dv * co;
+    g.imageSmoothingQuality = 'high'; g.fillStyle = '#fffaf1'; g.fillRect(0, 0, l, h);
+    g.translate(l / 2, h / 2); g.scale(k, k); g.rotate(-cadre.ang); g.translate(-cx, -cy);
     if (cadre.tourne) { g.translate(H, 0); g.rotate(Math.PI / 2); }
     g.drawImage(src, 0, 0); const u = c.toDataURL('image/jpeg', 0.8); c.width = c.height = 0; return u;
   }
