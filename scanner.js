@@ -10,7 +10,7 @@
   const TOTAL = 27.8e6, COTE_MAX = 2200;
   const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
   let lus = [];          // étiquettes déjà scannées : { vig, texte, choix:[{cep,nom}], cep }
-  let info = '', enCours = false, pret = null, ouvrier = null, attente = null, repos = 0, essai = 0, cible = '';
+  let info = '', enCours = false, pret = null, ouvrier = null, attente = null, repos = 0, essai = 0, cible = '', suivi = null, file = Promise.resolve();
 
   // ---------------------------------------------------------------- lecture en arrière-plan
   // Premier usage : télécharge les fichiers de lecture (ensuite ils restent dans le téléphone).
@@ -20,7 +20,7 @@
       for (const f of FICHIERS) {
         const r = await fetch('lecture/' + f); if (!r.ok) throw new Error('téléchargement');
         const lecteur = r.body.getReader();
-        for (;;) { const { done, value } = await lecteur.read(); if (done) break; recu += value.length; if (enCours) dire('Préparation du scanner… ' + Math.min(99, Math.round(100 * recu / TOTAL)) + ' %'); }
+        for (;;) { const { done, value } = await lecteur.read(); if (done) break; recu += value.length; const t = 'Préparation du scanner… ' + Math.min(99, Math.round(100 * recu / TOTAL)) + ' %'; if (enCours) dire(t); if (suivi) suivi(t); }
       }
     })().catch(e => { pret = null; throw e; });
     return pret;
@@ -30,7 +30,10 @@
     if (ouvrier) { ouvrier.terminate(); ouvrier = null; }
     if (attente) { const a = attente; attente = null; a.non(new Error('arret')); }
   }
-  async function lire(toile) {
+  function lire(toile, vite) {   // une image à la fois
+    const p = file.then(() => lireUne(toile, vite)); file = p.catch(() => {}); return p;
+  }
+  async function lireUne(toile, vite) {
     clearTimeout(repos);
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return mvLecture.lirePhoto(toile);
     const image = await createImageBitmap(toile);
@@ -40,9 +43,9 @@
       ouvrier.onerror = () => { const a = attente; attente = null; ouvrier = null; if (a) a.non(new Error('lecture')); };
     }
     try {
-      return await new Promise((oui, non) => { attente = { oui, non }; ouvrier.postMessage({ image }, [image]); });
+      return await new Promise((oui, non) => { attente = { oui, non }; ouvrier.postMessage({ image, vite: !!vite }, [image]); });
     } catch (e) {
-      if (e.message === 'arret') throw e;
+      if (e.message === 'arret' || vite) throw e;
       fermer(); return mvLecture.lirePhoto(toile);   // téléphone qui ne sait pas lire en arrière-plan
     } finally { clearTimeout(repos); repos = setTimeout(fermer, 60000); }
   }
@@ -106,7 +109,7 @@
     lus = lus.filter(x => o.cep ? x.cep !== o.cep : x.cep || x.texte !== o.texte);
     lus.push(o);
   }
-  function arreter() { essai++; enCours = false; info = ''; fermer(); }
+  function arreter() { if (window.mvDirect) mvDirect.fermer(); essai++; enCours = false; info = ''; fermer(); }
 
   // ---------------------------------------------------------------- affichage
   function dire(t) { info = t; const m = document.getElementById('mvScanInfo'); if (m) { m.textContent = t; m.hidden = !t; m.classList.toggle('actif', enCours); } const b = document.getElementById('mvScan'); if (b) b.classList.toggle('occupe', enCours); }
@@ -171,7 +174,9 @@
       x.onchange = () => { const l = [...x.files]; x.value = ''; scanner(l); }; return x; };
     const photo = entree('mvScanPhoto', true), galerie = entree('mvScanGalerie', false);
     const lancer = x => { if (enCours) return; preparer().catch(() => {}); x.click(); };
-    const p = el('button', null, 'mvScanBtn'); p.type = 'button'; p.onclick = () => lancer(photo);
+    const p = el('button', null, 'mvScanBtn'); p.type = 'button';
+    // caméra en direct si le téléphone le permet, sinon l'appareil photo comme avant
+    p.onclick = () => { if (enCours) return; if (window.mvDirect && mvDirect.possible()) mvDirect.ouvrir(() => lancer(photo)); else lancer(photo); };
     p.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 9.5h10M7 14.5h6"/></svg><span>Scanner des étiquettes</span>';
     const g = el('button', 'Choisir des photos déjà prises', 'mvScanGal'); g.type = 'button'; g.onclick = () => lancer(galerie);
     const m = el('p'); m.id = 'mvScanInfo'; m.setAttribute('role', 'status'); const r = el('div'); r.id = 'mvScanRes';
@@ -184,5 +189,12 @@
     window.ouvrir = function () { cible = ''; arreter(); return ouvrirAvant.apply(this, arguments); };
     window.accueil = function () { arreter(); return accueilAvant.apply(this, arguments); };
   }
-  window.mvScanner = { installer };
+  // Pour la caméra en direct (direct.js) : une image → ce qui est lu, ou null
+  async function lireImage(toile) {
+    const [o] = await lire(toile, true); if (!o) return null;
+    const r = mvLecture.rattacher(o, fiches()), a = r.choix[0], f = a && fiche(a.cep), texte = o.lignes.join(' ');
+    return { sur: r.sur && !!f, texte, choix: r.choix.length, cep: a ? a.cep : '', nom: a ? a.nom : '', place: f ? place(f) : '',
+      garder: () => ranger({ vig: mvLecture.vignette(toile, o.cadre), texte, choix: [{ cep: a.cep, nom: a.nom }], cep: a.cep }) };
+  }
+  window.mvScanner = { installer, scanner, dessiner, lireImage, preparer: f => { suivi = f; return preparer(); } };
 })();
