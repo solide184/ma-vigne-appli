@@ -123,7 +123,7 @@ button.mvDep{font-size:15px;padding:10px}
 .mvScanEffacer{background:none;border:0;min-height:44px;padding:4px 2px;color:#f3e3c4;font-size:14px;font-weight:600;text-decoration:underline;cursor:pointer}
 .mvScanCarte{margin:0 0 10px;padding:10px;border-radius:14px;background:#fffaf1;border:1px solid #e3d3b4;color:#4d2028}
 .mvScanCarte.doute{border:2px solid #bd9755}
-.mvScanCarte img{display:block;width:100%;max-width:300px;height:84px;object-fit:cover;margin:0 auto 8px;border-radius:9px;background:#222}
+.mvScanCarte img{display:block;width:100%;max-width:300px;height:84px;object-fit:cover;margin:0 auto 8px;border-radius:9px;background:#fffaf1}
 .mvScanCarte p{margin:2px 0 8px;font-size:15px;line-height:1.35}
 .mvScanLieu,.mvScanChoix{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:inherit;text-align:left;padding:4px 2px;min-height:58px;cursor:pointer}
 .mvScanLieu>span,.mvScanChoix>span{display:flex;flex-direction:column;min-width:0;font-size:14px;line-height:1.3}
