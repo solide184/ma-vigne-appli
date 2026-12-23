@@ -1,6 +1,6 @@
 // =====================================================================
 // Ma Vigne — ESSAI : caméra en direct dans le scanner (écran Rechercher).
-// Le numéro du cep s'affiche sur l'image quand la lecture est sûre deux fois de suite ;
+// Le numéro du cep s’affiche quand la même lecture sûre revient deux fois de suite, ou tout de suite si la plaque « N° » confirme le nom ;
 // le bouton rond prend la photo et lance le scan habituel.
 // Pour retirer l'essai : enlever ce fichier (index.html, sw.js) ; le scanner reprend l'appareil photo.
 // =====================================================================
@@ -38,6 +38,8 @@
       try { const f = await prendre(video); if (moi !== tour) return; fermer(); mvScanner.scanner([f]); }
       catch (e) { console.warn('photo', e); if (moi === tour) { photo.disabled = false; dire('La photo n’a pas marché. Touche « Appareil photo ».'); } }
     };
+    // la lecture se prépare pendant que la caméra s'ouvre
+    const pret = mvScanner.preparer(t => { if (flux) dire(t); }).then(() => { if (moi === tour) mvScanner.chauffer(); }); pret.catch(() => {});
     try {
       const f = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
       if (moi !== tour) { couper(f); return; }
@@ -46,7 +48,7 @@
       if (moi !== tour) return;
       refuse = true; console.warn('caméra', e && e.name); classique(); return;   // refusée ou absente : comme avant, et pour les fois suivantes aussi
     }
-    suivre(moi, video, cadre, dire);
+    suivre(moi, video, cadre, dire, pret);
   }
 
   // Photo à la meilleure qualité disponible ; à défaut, l'image de la caméra
@@ -70,8 +72,8 @@
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(video, x, y, w, h, 0, 0, c.width, c.height); return c;
   }
 
-  async function suivre(moi, video, cadre, dire) {
-    try { dire('Préparation du scanner…'); await mvScanner.preparer(t => dire(t)); }
+  async function suivre(moi, video, cadre, dire, pret) {
+    try { await pret; }
     catch (e) { dire('Le scanner a besoin d’internet la première fois. Tu peux fermer et taper le nom.'); return; }
     dire('Vise une étiquette dans le cadre');
     let avant = '', affiche = '', ratees = 0, erreurs = 0; const temps = [];
@@ -85,7 +87,7 @@
       const lent = temps.length > 3 && temps.slice(-3).every(x => x > LENT);
       if (l && l.sur) {
         ratees = 0;
-        if (l.cep === avant && l.cep !== affiche) {   // même cep deux fois de suite : on l'affiche
+        if ((l.cep === avant || l.fort) && l.cep !== affiche) {   // même cep deux fois de suite, ou nom et plaque d'accord : on l'affiche
           affiche = l.cep; const s = el('span'); s.append(el('strong', l.nom), el('small', l.place)); dire([el('b', l.cep), s], true); l.garder();
           if (navigator.vibrate) navigator.vibrate(60);
         } else if (l.cep !== avant && affiche && l.cep !== affiche) { affiche = ''; dire('Lecture…'); }
@@ -95,7 +97,7 @@
         dire(lent ? 'Le direct est lent sur ce téléphone. Prends plutôt la photo.' : l && l.choix ? 'Je lis « ' + l.texte + ' », mais je ne suis pas sûr. Prends la photo.' : ratees > 5 ? 'Je n’arrive pas à lire. Rapproche-toi, ou prends la photo.' : 'Vise une étiquette dans le cadre');
       }
       c.width = c.height = 0;
-      await new Promise(r => setTimeout(r, 120));
+      await new Promise(r => setTimeout(r, 40));
     }
   }
 
