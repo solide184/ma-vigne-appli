@@ -690,6 +690,7 @@
       if (aRenouv(f)) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à renouveler', 'mvV1Badge')); }
       else if (/^Plateau demandé/i.test((f.inv && f.inv.suite) || '') && f.inv.demande) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 · plateau demandé', 'mvV1Badge')); }
       else if (estV1(f)) { pieds[i].classList.add('mvV1'); pieds[i].append(el('span', 'V1 à remplacer', 'mvV1Badge')); }
+      else { const x = reimpression(f); if (x) pieds[i].append(el('span', x.fabrication === 'Imprimé' ? 'V2 réimprimée' : 'V2 à réimprimer', 'mvV1Badge mvV2Badge')); }
     });
     const liste = R.ceps.filter(aRenouv);
     if (!liste.length) return;
@@ -724,6 +725,39 @@
       ouvrirCarto(); cartoVue(vb, false); window.scrollTo(0, y);
     }, { once: true });
   }
+  // Réponse du serveur reportée sur le cep, la carte et l'historique.
+  function majFiche(f, r) {
+    Object.assign(f.inv, { format: r.format, suite: r.suite, demande: r.demande, action: r.action, nomDemande: r.nomDemande });
+    if (r.constate !== undefined) { f.inv.constate = r.constate; f.inv.etat = r.etat; }
+    (r.demandes || []).forEach(d => {
+      const t = f.travaux.find(x => x.id === d.id);
+      if (t) Object.assign(t, d); else { f.travaux.push(d); if (!data.some(x => x.id === d.id)) data.push(d); }
+    });
+    histCache[f.cep] = null;
+    const st = cartoStatut(f); f.k = st.k; f.v = st.v;
+    if (f.el) f.el.setAttribute('class', cartoClasse(f));
+  }
+  // Étiquette V2 à refaire : une demande de réimpression, qui part avec le prochain plateau.
+  const ouverte = t => !['Posé', 'Remplacé', 'Retiré', 'Annulé'].includes(t.terrain);
+  const reimpression = f => (f.travaux || []).find(t => cartoReimpression(t) && ouverte(t));
+  function reimprimerV2(bx, f) {
+    const x = reimpression(f);
+    if (!x && (f.k !== 'occupe' || f.inv.demande || (f.travaux || []).some(ouverte))) return;   // une autre demande est déjà en cours
+    const z = el('div', null, 'mvReimp'), m = el('p', '');
+    const b = el('button', x ? 'Annuler la réimpression' : '🖨 Réimprimer cette étiquette'); b.type = 'button';
+    if (x) m.textContent = '🖨 Réimpression ' + x.id + ' : ' + (x.fabrication === 'Imprimé' ? 'imprimée, à poser.' : x.fabrication === 'À préparer' ? 'demandée, elle partira avec le prochain plateau.' : 'déjà sur un plateau (' + x.fabrication + ').');
+    else m.textContent = 'Étiquette abîmée ou à refaire ?';
+    b.onclick = () => confirmer(b, x ? 'Confirmer l’annulation' : 'Confirmer la réimpression', async () => {
+      b.disabled = true; b.classList.remove('mvConfirme'); b.textContent = 'Enregistrement…';
+      try {
+        const r = await api(x ? 'annulerReimpression' : 'reimprimer', [f.cep]);
+        majFiche(f, r); window.cartoFiche(f); rafraichirCarteALaFermeture($('cartoFiche'));
+        const m2 = document.querySelector('#cartoFiche .mvFmtM');
+        if (m2) m2.textContent = x ? '✓ Réimpression ' + r.id + ' annulée.' + (x.fabrication === '3MF préparé' ? ' Elle est encore dans le fichier du plateau : retire-la dans Bambu.' : '') : '✓ Envoyée en réimpression.';
+      } catch (e) { b.disabled = false; b.textContent = x ? 'Annuler la réimpression' : '🖨 Réimprimer cette étiquette'; m.textContent = 'Non enregistré : ' + e.message; }
+    });
+    z.append(m, b); bx.append(z);
+  }
   function choixFormat(d, f) {
     const porte = f.inv && (f.k === 'occupe' || f.k === 'retirer' || (f.k === 'poser' && (f.travaux || []).some(t => t.action === 'Renouvellement')));
     if (!porte) return;
@@ -740,12 +774,7 @@
         bs.querySelectorAll('button').forEach(x => { x.disabled = true; }); msg.textContent = 'Enregistrement…';
         try {
           const r = await api('changerFormat', [f.cep, code]);
-          Object.assign(f.inv, { format: r.format, suite: r.suite, demande: r.demande, action: r.action, nomDemande: r.nomDemande });
-          if (r.constate !== undefined) { f.inv.constate = r.constate; f.inv.etat = r.etat; }
-          (r.demandes || []).forEach(d => { const t = (f.travaux || []).find(x => x.id === d.id); if (t) Object.assign(t, d); });
-          histCache[f.cep] = null;
-          const st = cartoStatut(f); f.k = st.k; f.v = st.v;
-          if (f.el) f.el.setAttribute('class', cartoClasse(f));
+          majFiche(f, r);
           window.cartoFiche(f);
           const m2 = document.querySelector('#cartoFiche .mvFmtM');
           if (m2) m2.textContent = '✓ Enregistré' + (r.pose ? ' : le cep sort de « à poser », renouvellement ' + r.pose + ' noté fait.' : r.annule ? ' : le cep sort de « à poser », demande ' + r.annule + ' annulée.' : r.rouverte ? ' : le renouvellement ' + r.rouverte + ' est de nouveau à poser.' : '.');
@@ -755,6 +784,7 @@
       bs.append(b);
     });
     bx.append(bs, msg);
+    if (cur === 'v2') reimprimerV2(bx, f);
     const ref = d.querySelector('.cfSig') || d.querySelector('.cfHist');
     if (ref) ref.before(bx); else d.append(bx);
   }
@@ -763,7 +793,7 @@
     if (/vérifié/i.test(fmt)) return /ancien/i.test(fmt) ? 'v1' : 'v2';   // choix fait à la main dans la fiche
     const tr = (f.travaux || []).filter(t => ['Posé', 'Remplacé'].includes(t.terrain));
     const neuf = tr.some(t => !/historique/i.test(t.lot || '') && (t.action === 'Création' || t.action === 'Renouvellement'));
-    const aRenouveler = (f.travaux || []).some(t => t.action === 'Renouvellement' && !['Posé', 'Remplacé', 'Annulé'].includes(t.terrain));
+    const aRenouveler = (f.travaux || []).some(t => t.action === 'Renouvellement' && !cartoReimpression(t) && !['Posé', 'Remplacé', 'Annulé'].includes(t.terrain));
     if (neuf) return 'v2';
     if (aRenouveler || /ancien/i.test(fmt) || /^À renouveler/i.test((f.inv && f.inv.suite) || '')) return 'v1';
     if (/r[ée]cent|nouveau/i.test(fmt)) return 'v2';
