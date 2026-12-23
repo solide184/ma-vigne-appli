@@ -76,12 +76,15 @@
     return { t: t.trim(), c: n ? s / n : 0 };
   }
 
-  // Une plaque « N° 13 » se lit « N°13 », « N13 », « Nº 03 », « N° 80 » (trou de vis pris pour un zéro)… → 13
-  function numeroPlaque(t) {
-    const m = String(t).toUpperCase().replace(/[^A-Z0-9]/g, '').match(/^[0-9O]?N[O0]?(\d{1,3})$/);
-    const n = m ? +m[1] : 0; return n >= 1 && n <= 30 ? n : 0;
+  // Une plaque « N° 13 » se lit « N°13 », « N13 », « NT13 »… et la vis de droite passe souvent pour un zéro (« N130 »),
+  // le petit « ° » pour un 1 (« N18 » pour N° 8). → le nombre lu ; « positions » donne les positions possibles (130 → 13 ; 18 → 18 ou 8)
+  const brut = t => String(t).toUpperCase().replace(/№/g, 'N').replace(/[^A-Z0-9]/g, '');
+  function positions(n) {
+    const t = String(n), l = [t, t.replace(/0$/, ''), t.replace(/^1(?=\d)/, ''), t.replace(/^1(?=\d)/, '').replace(/0$/, '')];
+    return [...new Set(l.map(Number))].filter(x => x >= 1 && x <= 30);
   }
-  function estPlaque(t) { return /^[0-9O]{0,2}N?[O0]?\d{1,3}$/.test(String(t).toUpperCase().replace(/[^A-Z0-9]/g, '')); }
+  function numeroPlaque(t) { const m = brut(t).match(/^[0-9O]?N[A-Z0]?(\d{1,3})$/), n = m ? +m[1] : 0; return positions(n).length ? n : 0; }
+  function estPlaque(t) { return !!numeroPlaque(t) || /^[0-9O]{0,2}N?[O0]?\d{1,3}$/.test(brut(t)); }
 
   function ecartAngle(a, b) { let d = Math.abs(a - b) % Math.PI; return Math.min(d, Math.PI - d); }
   // Deux zones de la même étiquette : même sens, lettres de taille voisine, l'une juste sous l'autre (ou à la suite)
@@ -175,7 +178,24 @@
     if (net(l) < 0.75) { const p = await passe(m, src, [0, 0, W, Math.min(H, Math.round(W * 0.95))], 1088, true); if (p.length) l = p; }
     const tm = Math.max(0, ...l.map(o => o.t));
     // moins de 3 lettres lues : ce n'est pas une étiquette (le nom le plus court du registre en a 3)
-    return l.filter(o => o.t >= 0.45 * tm && lettres(o) >= 3).sort((a, b) => a.boite.y - b.boite.y || a.boite.x - b.boite.x);
+    l = l.filter(o => o.t >= 0.45 * tm && lettres(o) >= 3).sort((a, b) => a.boite.y - b.boite.y || a.boite.x - b.boite.x);
+    if (l.length <= 2) for (const o of l) if (!o.plaque && !o.cadre.tourne) o.plaque = await chercherPlaque(m, src, o, W, H);
+    return l;
+  }
+
+  // La plaque « N° » est clouée juste au-dessus de l'étiquette, sur le même poteau : on la cherche là, de plus près.
+  // Elle donne la position dans le rang (pas le rang). Simple indice : elle manque à certains poteaux.
+  async function chercherPlaque(m, src, o, W, H) {
+    const { cx, cy, L, h } = o.cadre, demi = Math.max(0.8 * L, 2.5 * o.t), bas = cy - h / 2 - 0.1 * o.t, haut = Math.max(1.7 * L, 6 * o.t);
+    const x = Math.max(0, cx - demi), y = Math.max(0, bas - haut), w = Math.min(W, cx + demi) - x, k = bas - y;
+    if (w < 16 || k < 16) return 0;
+    const zs = (await reperer(m, src, x, y, w, k, 480)).filter(z => z.L / z.h > 1.2 && ecartAngle(z.ang, 0) < 0.4 && Math.abs(z.cx - cx) < 0.6 * demi).sort((a, b) => b.cy - a.cy).slice(0, 3);
+    for (const z of zs) {   // plusieurs cadrages : les chiffres sont petits, on garde le nombre qui revient
+      const voix = new Map();
+      for (const [e, bord] of [[1, 0], [1, 0.7], [1.25, 0.4], [0.85, 0]]) { const l = await lire(m, src, Object.assign({}, z, { h: z.h * e, L: z.L + bord * z.h }), false), n = numeroPlaque(l.t); if (n && l.c > 0.5) voix.set(n, (voix.get(n) || 0) + l.c); }
+      const [n, c] = [...voix].sort((p, q) => q[1] - p[1])[0] || [0, 0]; if (c > 0.65) return n;
+    }
+    return 0;
   }
 
   function norme(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, ''); }
@@ -197,7 +217,7 @@
     for (const f of fiches) {
       let s = 0, part = 0, nom = ''; for (const n of f.noms) { const r = ressemblance(lu.lignes, n); if (r.v > s) { s = r.v; part = r.lu; nom = n; } }
       if (s < 0.55) continue;
-      const pos = +String(f.cep).slice(-2), accord = lu.plaque ? (pos === lu.plaque ? 1 : -1) : 0;
+      const pos = +String(f.cep).slice(-2), accord = lu.plaque ? (positions(lu.plaque).includes(pos) ? 1 : -1) : 0;
       l.push({ cep: f.cep, nom, texte: s, part, accord, score: s + 0.12 * accord + (f.attendu ? 0.02 : 0) });
     }
     l.sort((a, b) => b.score - a.score);
@@ -231,5 +251,5 @@
     catch (x) { global.postMessage({ n, err: String(x && x.message || x) }); }
   };
 
-  global.mvLecture = { vignette, charger, reperer, grouper, lirePhoto, rattacher, ressemblance, numeroPlaque };
+  global.mvLecture = { vignette, charger, reperer, grouper, lirePhoto, rattacher, ressemblance, numeroPlaque, positions };
 })(typeof window !== 'undefined' ? window : globalThis);
