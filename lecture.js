@@ -113,14 +113,14 @@
   }
   const taille = g => Math.max(...g.map(z => z.h * Math.min(1, z.L / z.h / 1.5)));
 
-  async function lireGroupe(m, src, g) {
+  async function lireGroupe(m, src, g, envers) {   // envers : sens trouvé sur l'étiquette d'avant, essayé en premier
     const long = g.reduce((a, b) => b.L / b.h > a.L / a.h ? b : a), ang = long.ang, co = Math.cos(ang), si = Math.sin(ang);
     for (const z of g) if (z !== long && (z.L / z.h < 1.6 || ecartAngle(z.ang, ang) > 0.02)) {   // petites zones : on prend le sens de la plus longue
       if (z.L / z.h < 1.6 && ecartAngle(z.ang, ang) > 0.8) { const t = z.L; z.L = z.h; z.h = t; } z.ang = ang;
     }
     // sens de lecture : à l'endroit ou tête en bas ? on garde le mieux lu
-    const e1 = await lire(m, src, long, false), clair = e1.c > 0.93 && (norme(e1.t).match(/[A-Z]/g) || []).length >= 4;   // lu très nettement : inutile d'essayer à l'envers
-    const e2 = clair ? { t: '', c: 0 } : await lire(m, src, long, true);
+    const a1 = await lire(m, src, long, !!envers), clair = a1.c > 0.93 && (norme(a1.t).match(/[A-Z]/g) || []).length >= 4;   // lu très nettement : inutile d'essayer l'autre sens
+    const a2 = clair ? { t: '', c: 0 } : await lire(m, src, long, !envers), [e1, e2] = envers ? [a2, a1] : [a1, a2];
     const f = e => e.c * Math.min(4, norme(e.t).length), dt = f(e2) > f(e1), sens = dt ? -1 : 1;
     const ls = [];
     for (const z of g) { const l = z === long ? (dt ? e2 : e1) : await lire(m, src, z, dt); ls.push({ t: l.t, c: l.c, u: sens * (z.cx * co + z.cy * si), v: sens * (z.cy * co - z.cx * si), h: z.h }); }
@@ -131,7 +131,7 @@
     let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
     for (const z of g) { const u = z.cx * co + z.cy * si, v = z.cy * co - z.cx * si; u0 = Math.min(u0, u - z.L / 2); u1 = Math.max(u1, u + z.L / 2); v0 = Math.min(v0, v - z.h / 2); v1 = Math.max(v1, v + z.h / 2); }
     const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
-    return { lignes, plaque, c: sn ? sc / sn : 0, cadre: { cx: um * co - vm * si, cy: um * si + vm * co, ang: ang + (dt ? Math.PI : 0), L: u1 - u0, h: v1 - v0 } };
+    return { envers: dt, lignes, plaque, c: sn ? sc / sn : 0, cadre: { cx: um * co - vm * si, cy: um * si + vm * co, ang: ang + (dt ? Math.PI : 0), L: u1 - u0, h: v1 - v0 } };
   }
 
   const lettres = o => o.lignes.reduce((n, l) => n + norme(l).length, 0);
@@ -146,7 +146,7 @@
     const poids = g => { const b = boite(g, 0), cx = (b.x + b.w / 2 - X) / W; return taille(g) * (1 - (seule ? 0.8 : 0.4) * Math.min(1, 2 * Math.abs(cx - 0.5))) * Math.min(1, 0.6 + 0.2 * g.length); };
     const max = Math.max(...gs.map(taille));
     gs.sort((p, q) => poids(q) - poids(p)); gs = seule ? gs.slice(0, 5) : gs.filter(g => taille(g) >= 0.45 * max).slice(0, 24);
-    const out = [];
+    const out = []; let envers = false;
     for (let g of gs) {
       let net = k;   // finesse de l’image réellement lue (poteau seul : les voisins ne doivent pas passer pour nets)
       const t = taille(g), b0 = boite(g, 0); if (out.some(o => dans({ cx: b0.x + b0.w / 2, cy: b0.y + b0.h / 2 }, o.boite))) continue;
@@ -156,8 +156,9 @@
         const meme = pres.filter(q => q.some(z => dans(z, boite(g, 0.3 * t))));
         if (meme.length) { const q = meme.reduce((a, c) => c.length > a.length ? c : a); if (q.length >= g.length) { g = q; if (seule) net = 416 / Math.max(w, h); } }
       }
-      const l = await lireGroupe(m, src, g);
+      const l = await lireGroupe(m, src, g, envers);
       if (!l.lignes.length) continue;
+      if (l.c > 0.9) envers = l.envers;
       const o = { lignes: l.lignes, plaque: l.plaque, c: l.c, cadre: l.cadre, boite: boite(g, 0), t: taille(g), k: net };
       out.push(o); if (seule && lettres(o) >= 3) return [o];
     }
@@ -182,11 +183,17 @@
     const tout = await reperer(m, src, 0, 0, W, H, 960), zs = tout.filter(z => z.L / z.h > 1.4 && z.L / z.h < 9); let debout = 0, couche = 0;
     for (const z of zs) if (ecartAngle(z.ang, 0) > Math.PI / 4) debout += z.L * z.h; else couche += z.L * z.h;
     let l = [];
-    // un poteau nettement devant les autres : on va droit à lui, sans lire les voisins
-    if (unSeul(tout, 960 / Math.max(W, H), W)) { const p = await passe(m, src, [0, 0, W, H], 960, true, tout); if (net(p) > 0.85) l = p; }
-    if (!l.length && debout > couche) { const c = tourner(src, W, H); l = await passe(m, c, [0, 0, H, W], 960, false); l.forEach(o => { o.cadre.tourne = true; }); c.width = c.height = 0; }
-    if (net(l) < 0.75) { const d = await passe(m, src, [0, 0, W, H], 960, false, tout); if (net(d) > net(l)) l = d; }
-    if (net(l) < 0.75) { const p = await passe(m, src, [0, 0, W, Math.min(H, Math.round(W * 0.95))], 1088, true); if (p.length) l = p; }
+    const essayer = async (f, seuil) => { if (net(l) >= seuil) return; const d = await f(); if (!l.length || net(d) > net(l)) l = d; };
+    const large = () => passe(m, src, [0, 0, W, H], 960, false, tout);
+    const haut = () => passe(m, src, [0, 0, W, Math.min(H, Math.round(W * 0.95))], 1088, true);
+    const tournee = async () => { const c = tourner(src, W, H), d = await passe(m, c, [0, 0, H, W], 960, false); d.forEach(o => { o.cadre.tourne = true; }); c.width = c.height = 0; return d; };
+    if (Math.max(debout, couche) < 0.015 * W * H) {   // peu d'écriture : un poteau dans la vigne. On va droit à celui du milieu, sans lire les voisins
+      if (unSeul(tout, 960 / Math.max(W, H), W)) await essayer(() => passe(m, src, [0, 0, W, H], 960, true, tout), 0.75);
+      await essayer(haut, 0.75); await essayer(large, 0.75); if (debout > couche) await essayer(tournee, 0.75);
+    } else {   // étiquettes vues de près ou posées sur une table
+      if (debout > couche) await essayer(tournee, 0.75);
+      await essayer(large, 0.75); await essayer(haut, 0.75);
+    }
     const tm = Math.max(0, ...l.map(o => o.t));
     // moins de 3 lettres lues : ce n'est pas une étiquette (le nom le plus court du registre en a 3)
     l = l.filter(o => o.t >= 0.45 * tm && lettres(o) >= 3).sort((a, b) => a.boite.y - b.boite.y || a.boite.x - b.boite.x);
