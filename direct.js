@@ -20,30 +20,33 @@
     const s = suite; suite = null; if (s && s.ferme) s.ferme();
   }
 
-  // appareilPhoto : ouvre l'appareil photo du téléphone, comme avant.
-  // mode (facultatif, tour du parc) : la caméra reste ouverte d'une étiquette à l'autre.
-  //   entete() → texte du haut ; preciser(l) → lecture complétée ; lu(l, image, vignette) et photo(fichier) → ce qu'il faut afficher ; ferme()
-  async function ouvrir(appareilPhoto, mode) {
-    fermer(); const moi = ++tour; suite = mode || null;
+  // appareilPhoto : ouvre l'appareil photo du téléphone, comme avant
+  // Par défaut, le direct sert l'écran Rechercher. Un autre écran donne ses propres fonctions :
+  //   Intervention (pose.js) : lireImage(toile), scanner([photo]) et trouve(lecture), appelée quand une lecture est confirmée (la caméra se ferme alors toute seule) ;
+  //   tour du parc (tour.js) : la caméra reste ouverte. entete() → titre du haut ; lu(lecture, image entière) et photo(fichier) → ce qu'il faut afficher ; ferme().
+  async function ouvrir(appareilPhoto, pour) {
+    pour = pour || mvScanner;
+    fermer(); const moi = ++tour; suite = pour;
     ecran = el('div', null, 'mvDirect'); ecran.setAttribute('role', 'dialog'); ecran.setAttribute('aria-label', 'Scanner en direct');
     const video = el('video'); video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
     const cadre = el('div', null, 'mvDirectCadre'), info = el('div', 'Ouverture de la caméra…', 'mvDirectInfo'); info.setAttribute('role', 'status');
     const bas = el('div', null, 'mvDirectBas');
     const x = el('button', 'Fermer', 'mvDirectTexte'), photo = el('button', null, 'mvDirectPhoto'), autre = el('button', 'Appareil photo', 'mvDirectTexte');
     [x, photo, autre].forEach(b => { b.type = 'button'; }); photo.setAttribute('aria-label', 'Prendre la photo');
-    const tete = el('div', mode ? mode.entete() : '', 'mvDirectTete'); tete.hidden = !mode;
+    const tete = el('div', pour.entete ? pour.entete() : '', 'mvDirectTete'); tete.hidden = !pour.entete;
     bas.append(x, photo, autre); ecran.append(video, cadre, tete, info, bas); document.body.append(ecran); document.documentElement.classList.add('mvDirectOuvert');
     const dire = (t, trouve) => { if (moi !== tour) return; info.replaceChildren(...[].concat(t)); info.classList.toggle('trouve', !!trouve); cadre.classList.toggle('trouve', !!trouve); };
-    const etat = { pause: false, relire: false, entete: () => { if (mode) tete.textContent = mode.entete(); } };
+    const etat = { pause: false, relire: false, entete: () => { if (pour.entete) tete.textContent = pour.entete(); } };
     const classique = () => { fermer(); appareilPhoto(); };
     x.onclick = fermer; autre.onclick = classique;
     photo.onclick = async () => {
       if (!flux || !video.videoWidth) return classique();   // caméra pas prête : appareil photo du téléphone
       photo.disabled = true;
-      try { const f = await prendre(video); if (moi !== tour) return;
-        if (!mode) { fermer(); mvScanner.scanner([f]); return; }
+      try {
+        const f = await prendre(video); if (moi !== tour) return;
+        if (!pour.photo) { fermer(); pour.scanner([f]); return; }
         etat.pause = true; dire('Lecture de la photo…');
-        const m = await mode.photo(f); if (moi !== tour) return;
+        const m = await pour.photo(f); if (moi !== tour) return;
         etat.entete(); dire(m || 'Vise une étiquette dans le cadre', !!m); etat.relire = true; photo.disabled = false;
       } catch (e) { console.warn('photo', e); if (moi === tour) { photo.disabled = false; dire('La photo n’a pas marché. Touche « Appareil photo ».'); } }
       finally { etat.pause = false; }
@@ -58,7 +61,7 @@
       if (moi !== tour) return;
       refuse = true; console.warn('caméra', e && e.name); classique(); return;   // refusée ou absente : comme avant, et pour les fois suivantes aussi
     }
-    suivre(moi, video, cadre, dire, pret, mode, etat);
+    suivre(moi, video, cadre, dire, pret, pour, etat);
   }
 
   // Photo à la meilleure qualité disponible ; à défaut, l'image de la caméra
@@ -82,18 +85,18 @@
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(image || video, x, y, w, h, 0, 0, c.width, c.height); return c;
   }
 
-  async function suivre(moi, video, cadre, dire, pret, mode, etat) {
+  async function suivre(moi, video, cadre, dire, pret, pour, etat) {
     try { await pret; }
     catch (e) { dire('Le scanner a besoin d’internet la première fois. Tu peux fermer et taper le nom.'); return; }
     dire('Vise une étiquette dans le cadre');
-    let avant = '', affiche = '', ratees = 0, erreurs = 0; const temps = [], plein = mode && document.createElement('canvas');   // l'image entière d'où vient la lecture
+    let avant = '', affiche = '', ratees = 0, erreurs = 0; const temps = [], plein = pour.lu && document.createElement('canvas');   // l'image entière d'où vient la lecture
     while (moi === tour) {
       if (document.hidden) { fermer(); return; }
       if (etat.pause || video.readyState < 2) { await new Promise(r => setTimeout(r, 200)); continue; }
       if (etat.relire) { etat.relire = false; avant = affiche = ''; ratees = -4; }   // laisse le temps de lire le résultat de la photo
       if (plein) { plein.width = video.videoWidth; plein.height = video.videoHeight; plein.getContext('2d').drawImage(video, 0, 0); }
       const t = Date.now(), c = decouper(video, cadre, plein);
-      let l = null; try { l = await mvScanner.lireImage(c); if (mode && l) l = mode.preciser(l); erreurs = 0; } catch (e) { if (moi !== tour) return; if (++erreurs > 2) { dire('Le direct ne marche pas sur ce téléphone. Prends la photo avec le bouton rond.'); return; } }
+      let l = null; try { l = await pour.lireImage(c); erreurs = 0; } catch (e) { if (moi !== tour) return; if (++erreurs > 2) { dire('Le direct ne marche pas sur ce téléphone. Prends la photo avec le bouton rond.'); return; } }
       if (moi !== tour) return;
       if (etat.pause) { c.width = c.height = 0; continue; }
       temps.push(Date.now() - t);
@@ -102,9 +105,10 @@
         ratees = 0;
         if ((l.cep === avant || l.fort) && l.cep !== affiche) {   // même cep deux fois de suite, ou nom et plaque d'accord : on l'affiche
           affiche = l.cep;
-          if (mode) { const m = await mode.lu(l, plein); if (moi !== tour) return; if (!etat.pause) { etat.entete(); dire(m, true); } }
-          else { const s = el('span'); s.append(el('strong', l.nom), el('small', l.place)); dire([el('b', l.cep), s], true); l.garder(); }
+          if (pour.lu) { const m = await pour.lu(l, plein); if (moi !== tour) return; if (!etat.pause) { etat.entete(); dire(m, true); } }
+          else { const s = el('span'); s.append(el('strong', l.nom), el('small', l.place)); dire(l.numero === '' ? [s] : [el('b', l.cep), s], true); l.garder(); }
           if (navigator.vibrate) navigator.vibrate(60);
+          if (pour.trouve) { setTimeout(() => { if (moi === tour) { fermer(); pour.trouve(l); } }, 700); return; }
         } else if (l.cep !== avant && affiche && l.cep !== affiche) { affiche = ''; dire('Lecture…'); }
         avant = l.cep;
       } else if (++ratees >= 2) {

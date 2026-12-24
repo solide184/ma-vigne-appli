@@ -116,12 +116,12 @@
   }
   // Même nom à deux endroits (les deux HUGO) : le rang en cours les départage.
   function preciser(l) {
-    if (l.sur || !rang) return l;
+    if (l.sur || l.voisin || !rang) return l;
     const x = l.proches.filter(p => p.accord >= 0 && p.part >= 0.85 && Math.floor(p.cep / 100) === rang);
     return x.length === 1 ? Object.assign(l, { sur: true, fort: false, cep: x[0].cep, nom: x[0].nom }) : l;
   }
-  const mode = {
-    preciser,
+  const camera = {
+    async lireImage(toile) { const l = await mvScanner.lireImage(toile); return l && preciser(l); },
     entete() {
       const R = rangs().find(r => r.r === rang); if (!R) return 'Tour du parc';
       const b = bilan(R.ceps); return 'Rang ' + rang + ' · ' + pluriel(b.vues, 'vue') + ' sur ' + b.total;
@@ -137,9 +137,9 @@
   async function traiterPhoto(fichier) {
     const { toile, lues } = await mvScanner.lireFichier(fichier); let dernier = null;
     const garder = async (cep, nom, vig) => { dernier = [cep, nom, await cocher(cep, nom, toile, vig)]; };
-    const sures = lues.map(o => ({ o, l: preciser({ sur: !!o.cep, cep: o.cep, nom: (o.choix.find(x => x.cep === o.cep) || {}).nom, proches: o.proches }) }));
+    const sures = lues.map(o => ({ o, l: preciser({ sur: !!o.cep, cep: o.cep, nom: (o.choix.find(x => x.cep === o.cep) || {}).nom, proches: o.proches, voisin: o.voisin }) }));
     for (const { o, l } of sures.filter(x => x.l.sur)) await garder(l.cep, l.nom, o.vig);
-    const reste = sures.filter(x => !x.l.sur && (x.o.exact || !dernier)).map(x => x.o);   // à côté d'une étiquette sûre, un bout mal lu ne pose pas de question
+    const reste = sures.filter(x => !x.l.sur && (!dernier || x.o.exact && !x.o.voisin)).map(x => x.o);   // à côté d'une étiquette sûre, un bout mal lu ou un poteau voisin ne pose pas de question
     for (const o of reste.length || lues.length ? reste : [null]) {
       const cep = await demander(o, toile); if (cep) await garder(cep, (fiche(cep) || { v: {} }).v.titre || '', o ? o.vig : apercu(toile));
     }
@@ -170,7 +170,7 @@
   function scanner() {
     const appareil = () => page && page.querySelector('input[type=file]').click();
     if (!window.mvDirect || !mvDirect.possible()) return appareil();
-    scan = true; mvDirect.ouvrir(appareil, mode);
+    scan = true; mvDirect.ouvrir(appareil, camera);
     if (navigator.wakeLock) navigator.wakeLock.request('screen').then(v => { if (scan) veille = v; else v.release(); }).catch(() => {});   // l'écran reste allumé en marchant
   }
 

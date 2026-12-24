@@ -75,8 +75,8 @@
 
   // ---------------------------------------------------------------- noms du registre
   const FINI = ['Posé', 'Remplacé', 'Retiré', 'Annulé'];
-  function fiches() {
-    return CARTO.D.fiches.map(f => {
+  function fiches(D) {
+    return (D || CARTO.D).fiches.map(f => {
       const x = f.inv, noms = new Set(), libre = f.v.libre;
       const ajouter = n => { n = String(n || '').split('(+')[0].trim(); if (n) noms.add(n); };
       if (!libre) [x.source, x.constate, x.nomDemande].forEach(ajouter);
@@ -124,7 +124,7 @@
   async function lireFichier(fichier) {
     await preparer();
     const toile = await ouvrirPhoto(fichier), l = await lire(toile), registre = fiches();
-    return { toile, lues: l.map(o => { const r = mvLecture.rattacher(o, registre); return Object.assign(lue(toile, o, r), { proches: proches(r) }); }) };
+    return { toile, lues: l.map(o => { const r = mvLecture.rattacher(o, registre); return Object.assign(lue(toile, o, r), { proches: proches(r), voisin: !!o.voisin }); }) };
   }
   function ranger(o) {   // la même étiquette scannée deux fois ne compte qu'une fois
     lus = lus.filter(x => o.cep ? x.cep !== o.cep : x.cep || x.texte !== o.texte);
@@ -217,5 +217,5 @@
     return { sur: r.sur && !!f, fort: r.sur && !!f && a.accord > 0 && a.texte > 0.9 && o.c > 0.9, texte, choix: r.choix.length, proches: proches(r), vignette: () => mvLecture.vignette(toile, o.cadre), cep: a ? a.cep : '', nom: a ? a.nom : '', place: f ? place(f) : '',
       garder: () => ranger({ vig: mvLecture.vignette(toile, o.cadre), texte, choix: [{ cep: a.cep, nom: a.nom }], cep: a.cep }) };
   }
-  window.mvScanner = { installer, scanner, dessiner, lireImage, lireFichier, place, ETAT, chauffer, preparer: f => { suivi = f; return preparer(); } };
+  window.mvScanner = { installer, scanner, dessiner, lireImage, lireFichier, place, ETAT, chauffer, dejaLa, fiches, lire, ouvrirPhoto, liberer: fermer, preparer: f => { suivi = f; return preparer(); } };
 })();

@@ -171,7 +171,12 @@
     if (Math.abs(m(a.b) / W - 0.5) > 0.2) return false;   // sur le côté : sans doute un voisin, celui du milieu n'a pas été vu
     return !gs.some(g => g !== a && g.t > 0.75 * a.t && !(Math.abs(m(g.b) - m(a.b)) < 2.5 * a.t && Math.abs(g.b.y - a.b.y) < 8 * a.t));
   }
-  const net = l => Math.max(0, ...l.map(o => lettres(o) >= 3 && o.t * o.k >= 16 ? o.c : 0));
+  // Étiquette lue sur un voisin : une autre écriture, au moins aussi grande, est plus près du milieu de la photo, sur un autre poteau.
+  function chezVoisin(o, zones, k, W) {
+    const x = o.boite.x + o.boite.w / 2;
+    return zones.some(z => z.h * k > 6 && z.L / z.h > 1.4 && ecartAngle(z.ang, 0) < 0.4 && z.h >= 0.9 * o.t && Math.abs(z.cx - W / 2) < Math.abs(x - W / 2) && Math.abs(z.cx - x) > 2 * z.h);
+  }
+  const net = l => Math.max(0, ...l.map(o => !o.voisin && lettres(o) >= 3 && o.t * o.k >= 16 ? o.c : 0));
 
   function tourner(src, W, H) {   // photo tournée d'un quart de tour (étiquettes posées en travers)
     const c = toile(H, W), g = c.getContext('2d'); g.translate(H, 0); g.rotate(Math.PI / 2); g.drawImage(src, 0, 0); return c;
@@ -182,12 +187,13 @@
     const m = await charger(), W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
     const tout = await reperer(m, src, 0, 0, W, H, 960), zs = tout.filter(z => z.L / z.h > 1.4 && z.L / z.h < 9); let debout = 0, couche = 0;
     for (const z of zs) if (ecartAngle(z.ang, 0) > Math.PI / 4) debout += z.L * z.h; else couche += z.L * z.h;
-    let l = [];
-    const essayer = async (f, seuil) => { if (net(l) >= seuil) return; const d = await f(); if (!l.length || net(d) > net(l)) l = d; };
+    let l = [], poteau = false;
+    const essayer = async (f, seuil) => { if (net(l) >= seuil) return; const d = await f(); if (poteau) d.forEach(o => { o.voisin = chezVoisin(o, tout, 960 / Math.max(W, H), W); }); if (!l.length || net(d) > net(l)) l = d; };
     const large = () => passe(m, src, [0, 0, W, H], 960, false, tout);
     const haut = () => passe(m, src, [0, 0, W, Math.min(H, Math.round(W * 0.95))], 1088, true);
     const tournee = async () => { const c = tourner(src, W, H), d = await passe(m, c, [0, 0, H, W], 960, false); d.forEach(o => { o.cadre.tourne = true; }); c.width = c.height = 0; return d; };
     if (Math.max(debout, couche) < 0.015 * W * H) {   // peu d'écriture : un poteau dans la vigne. On va droit à celui du milieu, sans lire les voisins
+      poteau = true;
       if (unSeul(tout, 960 / Math.max(W, H), W)) await essayer(() => passe(m, src, [0, 0, W, H], 960, true, tout), 0.75);
       await essayer(haut, 0.75); await essayer(large, 0.75); if (debout > couche) await essayer(tournee, 0.75);
     } else {   // étiquettes vues de près ou posées sur une table
@@ -258,7 +264,7 @@
     }
     l.sort((a, b) => b.score - a.score);
     const a = l[0], b = l[1];
-    const sur = !!a && a.accord >= 0 && a.texte >= (a.accord ? 0.7 : 0.85) && (!b || a.score - b.score >= 0.08)
+    const sur = !!a && !lu.voisin && a.accord >= 0 && a.texte >= (a.accord ? 0.7 : 0.85) && (!b || a.score - b.score >= 0.08)
       && !l.some(x => x !== a && x.accord >= a.accord && x.part >= a.part - 0.02);   // ce qui est lu va aussi à un autre nom (un nom contenu dans un autre)
     return { sur, choix: l.slice(0, 4) };
   }
