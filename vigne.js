@@ -712,6 +712,9 @@
   const estVignette = u => /^https:\/\/drive\.google\.com\/thumbnail\?/.test(String(u || ''));
   let driveKo = LS.get('mv_driveKo') === '1';
   const VIGND = new Map(), VIGNP = new Map();
+  // Photo qu'on vient de reprendre : Drive met quelques secondes à en faire une vignette, on montre celle du téléphone.
+  const LOCALES = new Map();
+  const photoLocale = u => LOCALES.size ? LOCALES.get(new URL(u).searchParams.get('id')) : undefined;
   function viaServeur(u) {
     if (VIGND.has(u)) return Promise.resolve(VIGND.get(u));
     if (VIGNP.has(u)) return VIGNP.get(u);
@@ -724,6 +727,7 @@
     configurable: true, enumerable: descSrc.enumerable, get: descSrc.get,
     set(v) {
       const img = this;
+      if (estVignette(v) && photoLocale(v)) { descSrc.set.call(img, photoLocale(v)); return; }
       if (estVignette(v) && session) {
         if (driveKo) { viaServeur(v).then(d => descSrc.set.call(img, d), () => descSrc.set.call(img, v)); return; }
       }
@@ -749,7 +753,8 @@
     const cadrerOrig = window.cartoCadrer;
     if (typeof cadrerOrig === 'function') window.cartoCadrer = function (elx, url, id, zoom, img) {
       // la miniature (zoom 6) a son propre cadrage s'il a été réglé : clé « id_m »
-      if (driveKo && VIGND.has(url)) url = VIGND.get(url);
+      if (LOCALES.has(id)) url = LOCALES.get(id);
+      else if (driveKo && VIGND.has(url)) url = VIGND.get(url);
       const cle = zoom >= 5 && FOC()[id + '_m'] ? id + '_m' : id;
       const fp = FOC()[cle];
       const m = fp && fp.length > 2 && Number(fp[2]) > 0 ? Number(fp[2]) : 1;
@@ -784,6 +789,7 @@
         }
       } catch (e) {}
       try { if (admin) etiquetteFiche(d, f); } catch (e) { console.warn('étiquette', e); }
+      try { if (admin) photoFiche(d, f); } catch (e) { console.warn('photo', e); }
       try { historiqueFiche(d, f); } catch (e) { console.warn('historique', e); }
       return r;
     };
@@ -857,6 +863,64 @@
     }
     const ref = d.querySelector('.cfSig') || d.querySelector('.cfHist');
     if (ref) ref.before(bx); else d.append(bx);
+  }
+  // Photo du cep : la reprendre depuis la fiche, sans que ça compte comme une pose. L'ancienne reste dans le Drive.
+  function photoFiche(d, f) {
+    const x = f.inv;
+    if (!x || !(x.constate || x.source) || /^(Libre|Retiré)/i.test(x.etat || '')) return;   // pas d'étiquette sur ce cep
+    const prendre = cartoPhotoCep(f) ? '📷 Reprendre la photo' : '📷 Prendre la photo';
+    const bx = el('div', null, 'mvFmtChoix mvReimp mvRephoto'), m = el('p', '', 'mvPhotoM'), entree = el('input'), zone = el('div');
+    m.setAttribute('role', 'status'); m.hidden = true;
+    entree.type = 'file'; entree.accept = 'image/*'; entree.setAttribute('capture', 'environment'); entree.hidden = true;
+    const dire = t => { m.textContent = t; m.hidden = !t; };
+    const bouton = (texte, clic) => { const b = el('button', texte); b.type = 'button'; b.onclick = clic; return b; };
+    const occupe = v => bx.querySelectorAll('button').forEach(b => { b.disabled = v; });
+    const fini = (r, message) => {
+      x.photo = r.url; x.photoReprise = r.date; histCache[f.cep] = null;
+      const fiche = $('cartoFiche');
+      if (!fiche.open || CARTO.cep !== f.cep) return;   // une autre fiche a été ouverte entre-temps
+      window.cartoFiche(f); rafraichirCarteALaFermeture(fiche); fiche.scrollTop = 0;
+      const m2 = fiche.querySelector('.mvPhotoM'); if (m2) { m2.textContent = message; m2.hidden = false; }
+    };
+    const accueil = () => {
+      zone.replaceChildren(bouton(prendre, () => entree.click()));
+      if (!x.photoReprise) return;
+      const b = bouton('Remettre la photo d’avant', () => confirmer(b, 'Confirmer : remettre l’ancienne', async () => {
+        occupe(true); dire('Enregistrement…');
+        try { fini(await api('annulerPhoto', [f.cep]), '✓ La photo d’avant est revenue.'); }
+        catch (e) { occupe(false); dire('Non enregistré : ' + e.message); }
+      }));
+      zone.append(b);
+    };
+    entree.onchange = async () => {
+      const fichier = entree.files[0]; entree.value = ''; if (!fichier) return;
+      occupe(true); dire('Préparation de la photo…');
+      let p; try { p = await preparerPhoto(fichier); } catch (e) { occupe(false); dire('Photo illisible. Réessaie.'); return; }
+      const token = 'reprise-' + f.cep + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      const img = el('img', null, 'mvRephotoImg'); img.alt = 'Nouvelle photo du cep ' + f.cep; img.src = p.jpeg;
+      zone.replaceChildren(img, bouton('✓ Enregistrer cette photo', async () => {
+        occupe(true); dire('Enregistrement…');
+        try {
+          const r = await api('reprendrePhoto', [{ token, cep: f.cep, photo: p.jpeg, focus: p.focus }], { delai: 120000 }), id = idDe(r.url);
+          LOCALES.set(id, p.jpeg);
+          if (p.focus) FOC()[id] = p.focus;
+          fini(r, '✓ Nouvelle photo enregistrée. L’ancienne reste dans le Drive.');
+        } catch (e) { occupe(false); dire('Non enregistré : ' + e.message + ' La photo est encore là, réessaie.'); }
+      }), bouton('Recommencer la photo', () => entree.click()), bouton('Annuler', () => { dire(''); accueil(); }));
+      dire('Elle remplacera la photo de la fiche.');
+      img.onload = () => zone.scrollIntoView({ block: 'nearest' });
+    };
+    bx.append(el('div', 'Photo du cep', 'mvFmtT'), m, zone, entree); accueil();
+    const ref = d.querySelector('.cfSig') || d.querySelector('.cfHist');
+    if (ref) ref.before(bx); else d.append(bx);
+  }
+  async function preparerPhoto(fichier) {
+    const img = await createImageBitmap(fichier), k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = el('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height); img.close();
+    const vise = window.mvTrouverEtiquette && mvTrouverEtiquette(c), jpeg = c.toDataURL('image/jpeg', 0.8);
+    c.width = c.height = 0;
+    return { jpeg, focus: vise ? [vise.x, vise.y] : null };
   }
   // Format V1/V2, seulement pour suivre l'avancement (repères et statistiques) : relevé sur les photos ou déduit des poses.
   // À retirer quand tout le parc sera en V2 : formatEtiquette, estV1, mvEstV1, le format dans le titre de la fiche, la tuile « Format des étiquettes » et la légende de la carte.
@@ -998,7 +1062,7 @@
   const LIB = {
     'Posé': ['🏷', 'Étiquette posée'], 'Remplacé': ['🔁', 'Étiquette renouvelée'], 'Retiré': ['✕', 'Étiquette retirée'],
     'Déplacé': ['🔀', 'Arrivé'], 'Départ': ['🔀', 'Déplacé'],
-    'Imprimée': ['🖨', 'Étiquette imprimée'], 'Demande': ['✉', 'Demande']
+    'Reprise': ['📷', 'Photo reprise'], 'Imprimée': ['🖨', 'Étiquette imprimée'], 'Demande': ['✉', 'Demande']
   };
   async function historiqueFiche(d, f) {
     const h = d.querySelector('.cfHist'); if (!h) return;
@@ -1021,12 +1085,12 @@
       let sous = x.nom || '';
       if (x.format && /ancien/i.test(x.format)) sous += ' · ancien format';
       if (x.id) sous += ' (' + x.id + ')';
-      ev.push({ date: x.date, ico: l[0], t: t, sous: sous, type: x.type, nom: x.nom });
+      ev.push({ date: x.date, ico: l[0], t: t, sous: sous, type: x.type, nom: x.nom, avant: x.type === 'Reprise' ? x.avant : '' });
     });
     const pd = PDATES()[cep];
     if (pd) { const p = String(pd).split('|'); ev.push({ date: p[0], ico: '📷', t: 'Photo prise le ' + frDate(p[0]), sous: p[1] ? 'Photo de contrôle sur place' : 'Photo sur place (photos Amazon)', type: 'Photo' }); }
     if (r.source) ev.push({ date: '2026-11-15', ico: '📋', t: 'Sur la liste du registre', sous: r.source, type: 'Liste', nom: r.source });
-    const RANG = { Liste: 0, Photo: 1, Demande: 2, 'Imprimée': 3, 'Posé': 4, 'Remplacé': 4, 'Déplacé': 4, 'Retiré': 5, 'Départ': 5 };
+    const RANG = { Liste: 0, Photo: 1, Demande: 2, 'Imprimée': 3, 'Posé': 4, 'Remplacé': 4, 'Déplacé': 4, 'Retiré': 5, 'Départ': 5, Reprise: 6 };
     ev.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (RANG[a.type] || 0) - (RANG[b.type] || 0));
     // Parrains successifs, dans l'ordre
     const parr = [];
@@ -1063,6 +1127,7 @@
       const li = el('div', null, 'mvEvt t_' + (x.type || '').replace(/[^A-Za-zé]/g, ''));
       li.append(el('time', x.type === 'Liste' ? '15/11/2026' : (frDate(x.date) || '—')));
       const c = el('div'); c.append(el('b', x.ico + ' ' + x.t)); if (x.sous) c.append(el('span', x.sous));
+      if (x.avant) { const b = el('button', 'Voir la photo d’avant', 'mvLien'); b.type = 'button'; b.onclick = () => voirImage(x.avant, 'Photo d’avant — ' + cep); c.append(b); }
       li.append(c); tl.append(li);
     });
     h.append(tl);

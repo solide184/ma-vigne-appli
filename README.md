@@ -29,3 +29,9 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - Si le cep n'est pas au registre ou si le plan ne se charge pas, l'appli dessine la carte simple.
 - Rapport, « Déjà envoyées » : une liste permet de choisir un cep déjà posé et de refaire sa carte, avec sa dernière photo ou une nouvelle. Rien n'est écrit au registre ni dans le Drive, la nouvelle photo non plus : il faut partager la carte avant de fermer l'appli.
 - Police `carte/caslon-italique.woff2` : Libre Caslon Text, licence SIL OFL 1.1.
+
+## Photo du cep (fiche)
+
+- « Reprendre la photo » (administrateur) remplace la photo de la fiche. Ce n'est pas une pose : aucune demande, date de pose ni statistique ne change (`reprendrePhoto` du serveur, onglet « Photos reprises » du registre).
+- L'ancienne photo reste dans le Drive et se voit depuis l'historique. « Remettre la photo d'avant » annule.
+- Une étiquette posée ensuite par Intervention reprend la place avec sa propre photo.
