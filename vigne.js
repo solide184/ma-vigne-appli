@@ -105,7 +105,7 @@
     $('mvBouton').replaceChildren();
     google.accounts.id.renderButton($('mvBouton'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'fr', width: 280 });
   }
-  function oublier() { ['mv_donnees', 'mv_donnees_v', 'mv_demandes', 'mv_inventaire'].forEach(LS.del); }
+  function oublier() { ['mv_donnees', 'mv_donnees_v', 'mv_demandes', 'mv_inventaire', 'mv_rangs_vue'].forEach(LS.del); }
   function deconnecte(message) {
     session = ''; moi = null; LS.del('mv_session'); LS.del('mv_moi');
     oublier();   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
@@ -244,6 +244,7 @@
       if (admin && ids && ids.length) api('majDonnees', [ids.map(id => ({ op: 'envoye', id: id, v: val }))]).catch(() => {});
       return r;
     };
+    try { window.mvRangs && admin && mvRangs.installer(); } catch (e) { console.warn('rangs', e); }
     try { window.mvScanner && mvScanner.installer(); } catch (e) { console.warn('scanner', e); }
     try { window.mvPose && mvPose.installer(); } catch (e) { console.warn('pose', e); }
     try { if (admin && window.mvTour) mvTour.installer(); } catch (e) { console.warn('tour', e); }
@@ -275,11 +276,40 @@
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
       if (NOUVEAUX[m]) return ouvrirNouveau(m);
       if (!admin && /Plateaux|Terrain|Rapport|Suppression|Fabrication/.test(m)) return;
+      const imprimees = admin && (m === 'Plateaux' || m === 'Fabrication');
+      $('form').classList.toggle('mvImp', imprimees);
+      if (imprimees) return ouvrirImprimees(ouvrirOrig);
       return ouvrirOrig(m);
     };
+    if (admin) installerImprimees();
     window.accueil = function () { const r = accueilOrig.apply(this, arguments); compter(); return r; };
     if (!admin) window.cartoSignaler = function () { const m = $('message'); if (m) m.textContent = 'Accès en lecture seule.'; };
     compter();
+  }
+  // Étiquettes imprimées : la photo et les plateaux sur la même page (avant, la photo était dans un sous-écran).
+  // C'est l'écran « Fabrication » d'origine, avec la liste des plateaux dessous.
+  function installerImprimees() {
+    $('fabBtn').remove();
+    $('fab').querySelector('.back').remove();
+    $('fab').querySelector('.muted').remove();
+    const titre = $('fab').querySelector('label');
+    titre.textContent = 'Photo des étiquettes imprimées'; titre.className = 'etape';
+    const plateaux = $('plateaux');
+    plateaux.prepend(el('div', 'Plateaux', 'etape'));
+    $('panel').append(plateaux);   // sous le message : « Photo prête », « Enregistrée »… restent à côté de la photo
+    // photo enregistrée (le bouton « Étiquette suivante » apparaît) : le plateau a pu changer de statut
+    new MutationObserver(() => { if (mode === 'Fabrication' && !$('next').hidden) statutsPlateaux(); })
+      .observe($('next'), { attributes: true, attributeFilter: ['hidden'] });
+  }
+  function ouvrirImprimees(ouvrirOrig) {
+    ouvrirOrig('Fabrication');
+    $('title').textContent = 'Étiquettes imprimées';
+    $('plateaux').hidden = false;
+    afficherPlateaux(null);
+    statutsPlateaux();
+  }
+  function statutsPlateaux() {
+    lecture('demandes').then(r => { if (mode === 'Fabrication') afficherPlateaux(r); }).catch(() => {});   // hors réseau : message déjà donné par la liste
   }
   function tuile(mode, img, badge) {
     const b = el('button'); b.type = 'button'; b.onclick = () => ouvrir(mode);
