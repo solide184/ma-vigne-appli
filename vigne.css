@@ -259,6 +259,3 @@ button.mvDep{font-size:15px;padding:10px}
 .mvRephotoImg{display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:10px;margin:0 0 8px;background:#2a1a12}
 .mvReimp button:disabled{opacity:.6}
 .mvEvt button.mvLien{display:block;width:auto;margin:0;padding:4px 0;font-size:14px;text-align:left}
-
-/* Cartographie : boutons de zoom en ligne, pour ne pas cacher les rangs 2 et 3 */
-.cartoWrap .cartoZoom{flex-direction:row}

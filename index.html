@@ -433,27 +433,18 @@ const CARTO={vb:[780,150,1330,900],full:[780,150,1330,900],filtre:'',rang:0,cep:
 function cartoIdPhoto(u){const m=String(u||'').match(/[-\w]{25,}/);return m?m[0]:'';}
 function cartoLerp(a,b,t){return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];}
 function cartoPoly(pts,t){/* point à la fraction t le long d'une polyligne */let L=0;const seg=[];for(let i=1;i<pts.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);seg.push(d);L+=d;}let r=t*L;for(let i=0;i<seg.length;i++){if(r<=seg[i]||i===seg.length-1)return cartoLerp(pts[i],pts[i+1],Math.min(1,r/seg[i]));r-=seg[i];}return pts[pts.length-1];}
-/* Géométrie relevée sur le plan topographique de mai 2004. L'escalier entre les rangs 10 et 11 n'existe plus :
-   les rangs 1 à 10 tournent autour de la Tour, dans la continuité de l'éventail. Sert aussi à la carte du compagnon (carte.js). */
-const CARTO_TOUR={x:1190,y:566,r:134};
-function cartoTourner(r,a,b){const {x,y}=CARTO_TOUR,polaire=p=>[Math.hypot(p[0]-x,p[1]-y),(Math.atan2(p[1]-y,p[0]-x)+2*Math.PI)%(2*Math.PI)];const [d,g]=cartoLerp(polaire(a),polaire(b),(r-1)/10);return [x+d*Math.cos(g),y+d*Math.sin(g)];}
+/* Géométrie relevée sur le plan topographique de mai 2004 */
 const CARTO_FIN={11:[1110,876],12:[1146,889],13:[1186,903],14:[1231,915],15:[1279,927],16:[1330,935],17:[1380,941],18:[1424,944],19:[1468,945],20:[1516,945],21:[1566,944],22:[1626,940],23:[1690,928],24:[1745,906],25:[1790,881],26:[1830,851],27:[1865,817],28:[1891,785],29:[1915,750],30:[1935,712],31:[1953,674],32:[1966,635],33:[1980,597],34:[1994,560],35:[2008,524],36:[2019,489],37:[2029,456],38:[2036,422],39:[2041,386],40:[2046,347],41:[2051,313],42:[2056,283],43:[2061,255],44:[2066,226]};
 const CARTO_PLAN={1:6,2:6,3:6,4:6,5:6,6:6,7:6,8:6,9:6,10:4,11:4,12:8,13:8,14:9,15:10,16:11,17:11,18:13,19:14,20:15,21:16,22:18,23:19,24:19,25:19,26:21,27:22,28:23,29:24,30:23,31:24,32:24,33:24,34:23,35:23,36:22,37:22,38:21,39:20,40:18,41:17,42:16,43:15,44:15};
 function cartoDebut(r){
-  if(r<=10)return cartoTourner(r,[838,488],CARTO_FIN[11]);
+  if(r<=10){const y=488+(r-1)*34.6;const xs=[838,842,850,858,866,878,895,915,935,960];return [xs[r-1],y];}
   if(r<=17)return cartoLerp([1172,712],[1290,661],(r-11)/6);
   if(r<=21)return cartoLerp([1290,661],[1331,590],(r-17)/4);
   if(r<=26)return cartoLerp([1331,590],[1337,472],(r-21)/5);
   if(r<=43)return cartoLerp([1322,446],[1614,216],(r-27)/16);
   return [1660,202];
 }
-function cartoFin(r){return r<=10?cartoTourner(r,[1012,488],[1172,712]):CARTO_FIN[r];}
-/* Contour de la vigne, d'un seul tenant, calculé depuis les bouts des rangs */
-function cartoContour(){
-  const marge=(p,q)=>{const l=Math.hypot(p[0]-q[0],p[1]-q[1]);return [p[0]+(p[0]-q[0])/l*12,p[1]+(p[1]-q[1])/l*12];};
-  const lisse=p=>{let d='';for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+='C'+[b[0]+(c[0]-a[0])/6,b[1]+(c[1]-a[1])/6,c[0]-(e[0]-b[0])/6,c[1]-(e[1]-b[1])/6,c[0],c[1]].join(' ');}return p[0].join(' ')+d;};
-  const dehors=[],dedans=[];for(let r=1;r<=44;r++)dehors.push(r>10?marge(cartoFin(r),cartoDebut(r)):marge(cartoDebut(r),cartoFin(r)));for(let r=44;r>=26;r--)dedans.push(marge(cartoDebut(r),cartoFin(r)));
-  return 'M'+lisse(dehors)+'L'+lisse(dedans)+'L'+marge(cartoFin(1),cartoDebut(1)).join(' ')+'Z';}
+function cartoFin(r){if(r<=10){const y=488+(r-1)*34.6;const xe=[1012,1012,1016,1022,1030,1040,1050,1060,1066,1046];return [xe[r-1],y];}return CARTO_FIN[r];}
 function cartoPosition(r,p,n){const a=cartoDebut(r),b=cartoFin(r),N=Math.max(n,CARTO_PLAN[r]||n,2);const t=Math.min(1,Math.max(0,(p-1)/(N-1)));return cartoLerp(a,b,r>10?1-t:t);}
 const CARTO_SIGT={malade:['🍂','Malade'],jeune:['🌱','Jeune plant'],remplacer:['⚠️','À remplacer']};
 function cartoSignaux(){try{return JSON.parse(localStorage.getItem('cartoSignal')||'{}');}catch(e){return {};}}
@@ -557,16 +548,19 @@ function cartoRemplissage(box,D){const bx=document.createElement('details');bx.c
 function cartoArbre(g,x,y,r){const t=cartoSvg('g',{transform:'translate('+x+' '+y+')',class:'cArbre'},g);cartoSvg('circle',{r:r,fill:'url(#cFeuil)'},t);for(let i=0;i<7;i++){const a=i*0.9;cartoSvg('circle',{cx:(Math.cos(a)*r*.55).toFixed(1),cy:(Math.sin(a)*r*.55).toFixed(1),r:(r*.38).toFixed(1),fill:'#5aa363',opacity:.55},t);}cartoSvg('circle',{r:r*.18,fill:'#c9a45a'},t);}
 function cartoDessiner(D){const svg=cartoSvg('svg',{viewBox:CARTO.vb.join(' '),class:'cartoSvg',role:'img','aria-label':'Plan de la vigne des Minimes'});
   const defs=cartoSvg('defs',{},svg);
-  defs.innerHTML='<radialGradient id="cFeuil"><stop offset="0" stop-color="#7fbf7a"/><stop offset="1" stop-color="#3f8a4c"/></radialGradient><pattern id="cGravier" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0 0H34V34H0Z" fill="#d8d1c5"/>'+[[5,6,4,'#bfb6a8'],[17,4,3,'#ece7dd'],[28,9,4.5,'#cbc3b5'],[10,16,3.5,'#a99f90'],[22,18,4,'#ece7dd'],[30,24,3,'#a99f90'],[4,27,3.5,'#ece7dd'],[15,28,4.5,'#bfb6a8'],[25,30,2.5,'#cbc3b5']].map(c=>'<circle cx="'+c[0]+'" cy="'+c[1]+'" r="'+c[2]+'" fill="'+c[3]+'"/>').join('')+'</pattern><filter id="cOmbre" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity=".25"/></filter>';
+  defs.innerHTML='<radialGradient id="cFeuil"><stop offset="0" stop-color="#7fbf7a"/><stop offset="1" stop-color="#3f8a4c"/></radialGradient><linearGradient id="cSol" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4efd9"/><stop offset="1" stop-color="#e8e2c4"/></linearGradient><pattern id="cGrille" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M18 0H0V18" fill="none" stroke="#d8b98a" stroke-width="1.2"/></pattern><pattern id="cMarches" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)"><path d="M0 5H10" stroke="#d8b98a" stroke-width="1.5"/></pattern><filter id="cOmbre" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-opacity=".25"/></filter>';
   const fond=cartoSvg('g',{},svg);
   cartoSvg('rect',{x:600,y:0,width:1700,height:1200,fill:'#faf5eb'},fond);
-  /* La vigne, le gravier et la Tour : même dessin que la carte du compagnon */
-  const contour=cartoContour();
-  cartoSvg('path',{d:contour,fill:'none',stroke:'#e2d3aa','stroke-width':34,'stroke-linejoin':'round',filter:'url(#cOmbre)'},fond);
-  cartoSvg('path',{d:contour,fill:'#ede2c2',stroke:'#efe4c6','stroke-width':22,'stroke-linejoin':'round'},fond);
-  {const {x,y,r}=CARTO_TOUR;cartoSvg('circle',{cx:x,cy:y,r:r,fill:'#fffaf0'},fond);cartoSvg('circle',{cx:x,cy:y,r:r-6,fill:'url(#cGravier)'},fond);
-  cartoSvg('ellipse',{cx:x,cy:y+85,rx:98,ry:17,fill:'#2a1005',opacity:.25},fond);
-  cartoSvg('image',{href:'carte/tour.webp',x:x-81.5,y:y-212,width:163,height:300,filter:'url(#cOmbre)'},fond);}
+  /* Parcelles */
+  cartoSvg('path',{d:'M820 382 L1052 352 L1094 470 L1046 548 L1066 700 L1040 832 L1000 840 L880 760 L826 600 Z',fill:'url(#cSol)',stroke:'#bd9755','stroke-width':3,'stroke-dasharray':'10 6'},fond);
+  const arc=[cartoDebut(11),...Object.keys(CARTO_FIN).map(k=>CARTO_FIN[k]).map(p=>[p[0]+(p[0]>1600?22:6),p[1]+(p[0]>1600?6:22)]),[2080,205],[1640,190]];
+  cartoSvg('path',{d:'M1100 712 L1172 712 '+arc.map(p=>'L'+p[0].toFixed(0)+' '+p[1].toFixed(0)).join(' ')+' L1322 446 L1337 472 L1331 590 L1290 661 Z',fill:'url(#cSol)',stroke:'#bd9755','stroke-width':3,'stroke-dasharray':'10 6'},fond);
+  /* Enclos de la Tour, allée */
+  cartoSvg('path',{d:'M1066 700 L1046 548 L1094 470 L1160 420 L1250 416 L1322 446 L1337 472 L1331 590 L1290 661 L1172 712 L1118 712 Z',fill:'#fffaf0',stroke:'#7aa7b8','stroke-width':3},fond);
+  cartoSvg('path',{d:'M1066 700 L1118 712 L1070 850 L1012 838 Z',fill:'url(#cMarches)',stroke:'#d8b98a','stroke-width':2},fond);
+  const fl=cartoSvg('path',{d:'M1040 815 L1062 760 M1062 760 l-12 8 M1062 760 l4 14',stroke:'#4d2028','stroke-width':4,fill:'none','stroke-linecap':'round'},fond);
+  const tour=cartoSvg('g',{filter:'url(#cOmbre)'},fond);cartoSvg('circle',{cx:1190,cy:566,r:92,fill:'#fff3dc',stroke:'#c79a5a','stroke-width':4},tour);cartoSvg('circle',{cx:1190,cy:566,r:88,fill:'url(#cGrille)'},tour);
+  const tt=cartoSvg('text',{x:1190,y:578,'text-anchor':'middle','font-size':40,'font-weight':800,fill:'#590b1e'},tour);tt.textContent='Tour';
   for(const [x,y,r] of [[1010,292,46],[1355,300,40],[995,392,44],[1760,140,40],[2085,470,34],[1820,972,34],[2020,960,36],[862,170,38],[900,215,36]])cartoArbre(fond,x,y,r);
   /* Rose des vents */
   const nord=cartoSvg('g',{transform:'translate(860 980)'},fond);cartoSvg('path',{d:'M0 -48 L10 0 L0 48 L-10 0 Z M-48 0 L0 -8 L48 0 L0 8 Z',fill:'#6fb3c9',opacity:.8},nord);const nt=cartoSvg('text',{x:0,y:-56,'text-anchor':'middle','font-size':24,'font-weight':700,fill:'#3d7f95'},nord);nt.textContent='N';
@@ -575,7 +569,7 @@ function cartoDessiner(D){const svg=cartoSvg('svg',{viewBox:CARTO.vb.join(' '),c
   for(const R of D.rangs){const g=cartoSvg('g',{class:'cRang','data-r':R.r},gR);const a=cartoDebut(R.r),b=cartoFin(R.r);
     cartoSvg('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],class:'cFil'},g);
     for(const f of R.ceps){const c=cartoSvg('circle',{cx:f.xy[0].toFixed(1),cy:f.xy[1].toFixed(1),r:7.5,class:cartoClasse(f),'data-cep':f.cep},g);f.el=c;}
-    const l=Math.hypot(a[0]-b[0],a[1]-b[1]);const lab=R.r<=10?[a[0]+(a[0]-b[0])/l*30,a[1]+(a[1]-b[1])/l*30]:[b[0]+(b[0]>1600?26:10),b[1]+(b[0]>1600?4:26)];
+    const lab=R.r<=10?[a[0]-26,a[1]]:[b[0]+(b[0]>1600?26:10),b[1]+(b[0]>1600?4:26)];
     const t=cartoSvg('g',{class:'cNum',transform:'translate('+lab[0].toFixed(0)+' '+lab[1].toFixed(0)+')'},g);cartoSvg('circle',{r:15},t);const tx=cartoSvg('text',{y:6,'text-anchor':'middle'},t);tx.textContent=R.r;}
   return svg;}
 function cartoVue(vb,anim){const svg=CARTO.svg;if(!svg)return;cancelAnimationFrame(CARTO.anim);const de=CARTO.vb.slice(),t0=performance.now(),dur=anim?650:0;
