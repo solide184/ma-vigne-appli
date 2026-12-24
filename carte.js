@@ -63,42 +63,18 @@
   function rond(g, x, y, r, fond) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fond; g.fill(); }
   function trait(g, a, b, couleur, l) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = couleur; g.lineWidth = l; g.lineCap = 'round'; g.stroke(); }
   function avecOmbre(g, dy, flou, couleur, f) { g.save(); g.shadowColor = couleur; g.shadowOffsetY = dy * PLAN.k; g.shadowBlur = flou * PLAN.k; f(); g.restore(); }
-  // Courbe souple qui passe par une suite de points.
-  function lisse(p) {
-    let d = '';
-    for (let i = 0; i < p.length - 1; i++) {
-      const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
-      d += 'C' + [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6, c[0], c[1]].join(' ');
-    }
-    return p[0].join(' ') + d;
-  }
-  // L'escalier du plan de 2004 n'existe plus : sur la carte, les rangs 1 à 10 tournent autour de la Tour jusqu'au
-  // rang 11, dans la continuité de l'éventail, avec du gravier autour d'elle. (La Cartographie, elle, ne change pas.)
-  const GRAVIER = { x: 1190, y: 566, r: 134 };
-  function tourner(r, a, b) {   // point du rang r, entre le rang 1 (a) et le rang 11 (b), en tournant autour de la Tour
-    const { x, y } = GRAVIER, polaire = p => [Math.hypot(p[0] - x, p[1] - y), (Math.atan2(p[1] - y, p[0] - x) + 2 * Math.PI) % (2 * Math.PI)];
-    const [d, angle] = cartoLerp(polaire(a), polaire(b), (r - 1) / 10);
-    return [x + d * Math.cos(angle), y + d * Math.sin(angle)];
-  }
-  const dehors = r => r > 10 ? cartoFin(r) : tourner(r, cartoDebut(1), cartoFin(11));    // bout côté extérieur de la vigne
-  const dedans = r => r > 10 ? cartoDebut(r) : tourner(r, cartoFin(1), cartoDebut(11));  // bout côté Tour
-  function placeSurPlan(r, p, n) {
-    const q = cartoPosition(r, p, n); if (r > 10) return q;
-    const a = cartoDebut(r)[0]; return cartoLerp(dehors(r), dedans(r), (q[0] - a) / (cartoFin(r)[0] - a));
-  }
+  // La vigne d'un seul tenant : contour et rangs viennent de la Cartographie (index.html).
+  const dehors = r => r > 10 ? cartoFin(r) : cartoDebut(r);    // bout côté extérieur
+  const dedans = r => r > 10 ? cartoDebut(r) : cartoFin(r);    // bout côté Tour
   function terrain(g) {
-    const marge = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]); return [p[0] + (p[0] - q[0]) / l * 12, p[1] + (p[1] - q[1]) / l * 12]; };
-    const tour = [], est = [];
-    for (let r = 1; r <= 44; r++) tour.push(marge(dehors(r), dedans(r)));
-    for (let r = 44; r >= 26; r--) est.push(marge(cartoDebut(r), cartoFin(r)));
-    const c = new Path2D('M' + lisse(tour) + 'L' + lisse(est) + 'L' + marge(dedans(1), dehors(1)).join(' ') + 'Z');
+    const c = new Path2D(cartoContour());
     g.lineJoin = 'round';
     avecOmbre(g, 9, 22, 'rgba(90,58,16,.28)', () => { g.strokeStyle = '#e2d3aa'; g.lineWidth = 34; g.stroke(c); });
     g.strokeStyle = '#efe4c6'; g.lineWidth = 22; g.stroke(c);
     g.fillStyle = '#ede2c2'; g.fill(c);
   }
   function gravier(g) {
-    const { x, y, r } = GRAVIER;
+    const { x, y, r } = CARTO_TOUR;
     rond(g, x, y, r, '#fffaf0'); rond(g, x, y, r - 6, '#d8d1c5');
     let n = 7; const hasard = () => (n = n * 16807 % 2147483647) / 2147483647;   // toujours les mêmes cailloux
     for (let i = 0; i < 520; i++) {
@@ -130,7 +106,7 @@
   function dessinerPlan(g, l, cep, tour) {
     g.save(); g.translate(PLAN.x, PLAN.y); g.scale(PLAN.k, PLAN.k); g.translate(-770, -78);
     terrain(g);
-    const places = n => l.rangs[n].map(p => placeSurPlan(n, p, l.rangs[n].length));
+    const places = n => l.rangs[n].map(p => cartoPosition(n, p, l.rangs[n].length));
     for (const n of Object.keys(l.rangs).map(Number)) {
       if (n === l.rang) continue;
       trait(g, dehors(n), dedans(n), 'rgba(140,154,98,.55)', 7);
@@ -140,7 +116,7 @@
     trait(g, a, b, '#fffaf0', 26); trait(g, a, b, '#8d1030', 13);
     for (const q of places(l.rang)) rond(g, q[0], q[1], 4, '#f3dcae');
     gravier(g); dessinerTour(g, tour);
-    const ici = placeSurPlan(l.rang, l.pos, l.rangs[l.rang].length);
+    const ici = cartoPosition(l.rang, l.pos, l.rangs[l.rang].length);
     plaque(g, ici[0], ici[1], cep);
     g.restore();
   }
