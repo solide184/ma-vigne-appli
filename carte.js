@@ -86,6 +86,8 @@
     const q = cartoPosition(r, p, n); if (r > 10) return q;
     const a = cartoDebut(r)[0]; return cartoLerp(dehors(r), dedans(r), (q[0] - a) / (cartoFin(r)[0] - a));
   }
+  // Suite toujours identique : mêmes grains et mêmes cailloux sur toutes les cartes.
+  function hasard() { let n = 7; return () => (n = n * 16807 % 2147483647) / 2147483647; }
   function contour() {
     const marge = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]); return [p[0] + (p[0] - q[0]) / l * 12, p[1] + (p[1] - q[1]) / l * 12]; };
     const tour = [], est = [];
@@ -98,7 +100,13 @@
     g.lineJoin = 'round';
     avecOmbre(g, 9, 22, 'rgba(90,58,16,.28)', () => { g.strokeStyle = '#e2d3aa'; g.lineWidth = 34; g.stroke(c); });
     g.strokeStyle = '#efe4c6'; g.lineWidth = 22; g.stroke(c);
-    g.fillStyle = '#ede2c2'; g.fill(c);
+    // La lumière vient de la droite, comme sur la Tour.
+    const jour = g.createLinearGradient(2030, 200, 850, 900);
+    jour.addColorStop(0, '#f3e9cb'); jour.addColorStop(.5, '#eadcb6'); jour.addColorStop(1, '#dfcd9f');
+    g.fillStyle = jour; g.fill(c);
+    g.save(); g.clip(c); const h = hasard();
+    for (let i = 0; i < 5200; i++) { g.fillStyle = h() < .55 ? 'rgba(126,96,50,.16)' : 'rgba(255,250,232,.42)'; g.fillRect(800 + h() * 1290, 170 + h() * 840, 2 + h() * 4, 1.5 + h() * 2.5); }
+    g.restore();
   }
   // L'allée de gravier qui fait le tour de la Tour : elle va jusqu'au pied des rangs,
   // et s'arrête tout droit dans le prolongement du rang 1.
@@ -116,18 +124,36 @@
   }
   function gravier(g) {
     const { x, y } = AXE, c = allee();
+    const h = hasard(), teintes = ['#d0c5b0', '#efe8d9', '#c0b49c', '#ddd3c0', '#b8ab93'];
     g.save(); g.clip(contour()); g.lineJoin = 'round';
-    g.strokeStyle = '#b59f76'; g.lineWidth = 13; g.stroke(c); g.strokeStyle = '#fffaf0'; g.lineWidth = 7; g.stroke(c);
-    g.fillStyle = '#e3ddd1'; g.fill(c); g.clip(c);
-    let n = 7; const hasard = () => (n = n * 16807 % 2147483647) / 2147483647;   // toujours les mêmes cailloux
-    for (let i = 0; i < 1500; i++) rond(g, x + (hasard() - .5) * 350, y + (hasard() - .5) * 350, 1.6 + hasard() * 2.6, ['#cdc5b7', '#f3efe7', '#bcb2a2', '#d8d1c4'][Math.floor(hasard() * 4)]);
+    for (const [l, t] of [[22, .10], [15, .14], [8, .2]]) { g.strokeStyle = 'rgba(120,92,48,' + t + ')'; g.lineWidth = l; g.stroke(c); }   // bord adouci
+    const jour = g.createLinearGradient(x + 170, y - 60, x - 170, y + 80);
+    jour.addColorStop(0, '#ece3d0'); jour.addColorStop(1, '#d3c6ac'); g.fillStyle = jour; g.fill(c);
+    for (let i = 0; i < 2600; i++) {
+      const px = x + (h() - .5) * 370, py = y + (h() - .5) * 370, k = 1.2 + h() * 2.1, dedansAllee = g.isPointInPath(c, ...auPixel(g, px, py));
+      if (!dedansAllee && !(h() < .5 && g.isPointInStroke(c, ...auPixel(g, px, py)))) continue;   // quelques cailloux débordent
+      rond(g, px - .8, py + 1, k, 'rgba(90,68,36,.16)'); rond(g, px, py, k, teintes[Math.floor(h() * 5)]);
+    }
     g.restore();
   }
+  function auPixel(g, x, y) { const p = g.getTransform().transformPoint({ x, y }); return [p.x, p.y]; }
   // La Tour des Minimes, dessinée d'après photo ; sa porte est tournée vers nous exprès.
   const TOUR = { x: 1190, bas: 594, h: 385, w: 126 };
   function dessinerTour(g, tour) {
-    g.beginPath(); g.ellipse(TOUR.x - 12, TOUR.bas - 29, 74, 36, 0, 0, 7); g.fillStyle = 'rgba(42,16,5,.25)'; g.fill();
-    avecOmbre(g, 7, 18, 'rgba(42,16,5,.38)', () => g.drawImage(tour, TOUR.x - TOUR.w / 2, TOUR.bas - TOUR.h, TOUR.w, TOUR.h));
+    const { x, bas, h, w } = TOUR, r = w * .46, pied = bas - r * .52, sol = 'rgba(58,38,14,';
+    g.save(); g.clip(contour()); g.lineCap = 'butt';
+    for (let i = 7; i > 0; i--) {   // ombre portée, plus floue et plus claire en s'éloignant
+      const d = 1 + i * .035, l = 250, o = new Path2D();
+      const f = g.createLinearGradient(x, pied, x - l, pied - 62);
+      f.addColorStop(0, sol + '.085)'); f.addColorStop(.55, sol + '.05)'); f.addColorStop(1, sol + '0)');
+      o.moveTo(x + r * .35 * d, pied + r * .5 * d); o.lineTo(x - r * .2, pied - r * .52 * d); o.lineTo(x - l, pied - 62 - r * .55 * d); o.lineTo(x - l - 20, pied - 62 + r * .5 * d); o.closePath();
+      g.fillStyle = f; g.fill(o);
+    }
+    for (let i = 6; i > 0; i--) { g.beginPath(); g.ellipse(x - 3, pied + 2, r + i * 3.2, r * .52 + i * 2.4, 0, 0, 7); g.fillStyle = sol + '.07)'; g.fill(); }
+    g.restore();
+    avecOmbre(g, 3, 12, 'rgba(58,38,14,.4)', () => g.drawImage(tour, x - w / 2, bas - h, w, h));
+    const a = hasard();   // le gravier vient jusque sur le pied du mur
+    for (let i = 0; i < 90; i++) { const t = (a() * .96 + .02) * Math.PI, k = 1.3 + a() * 2.4, e = 1.01 + a() * .07; rond(g, x + Math.cos(t) * (r + 2) * e, pied + Math.sin(t) * (r * .52 + 1) * e, k, ['#c9bda6', '#e6dcc8', '#a99a7e', '#d8ccb4'][Math.floor(a() * 4)]); }
   }
   // La plaque du cep, au-dessus de lui ; en dessous si elle cachait la Tour ou sortait du plan.
   function plaque(g, x, y, cep) {
@@ -150,8 +176,10 @@
     const places = n => l.rangs[n].map(p => placeSurPlan(n, p, l.rangs[n].length));
     for (const n of Object.keys(l.rangs).map(Number)) {
       if (n === l.rang) continue;
-      trait(g, dehors(n), dedans(n), 'rgba(140,154,98,.55)', 7);
-      for (const q of places(n)) rond(g, q[0], q[1], 6.6, '#6f8046');
+      const [p, d] = [dehors(n), dedans(n)];
+      trait(g, [p[0] - 4, p[1] + 5], [d[0] - 4, d[1] + 5], 'rgba(96,70,28,.16)', 8);
+      trait(g, p, d, 'rgba(140,154,98,.6)', 7);
+      for (const q of places(n)) { rond(g, q[0] - 2.5, q[1] + 3, 6.8, 'rgba(70,50,16,.28)'); rond(g, q[0], q[1], 6.6, '#6b7d41'); rond(g, q[0] + 1.8, q[1] - 1.9, 2.4, '#96a766'); }
     }
     const a = dehors(l.rang), b = dedans(l.rang);
     trait(g, a, b, '#fffaf0', 26); trait(g, a, b, '#8d1030', 13);
