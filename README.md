@@ -22,3 +22,9 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - Nouveau compagnon : rien ne change, le cep est dicté.
 - Un numéro dicté passe toujours devant le scan. Rien n'est enregistré avant « Enregistrer ».
 - Sans réseau, la dernière lecture du registre gardée dans le téléphone sert à retrouver le cep (effacée à la déconnexion).
+
+## Photo du cep (fiche)
+
+- « Reprendre la photo » (administrateur) remplace la photo de la fiche. Ce n'est pas une pose : aucune demande, date de pose ni statistique ne change (`reprendrePhoto` du serveur, onglet « Photos reprises » du registre).
+- L'ancienne photo reste dans le Drive et se voit depuis l'historique. « Remettre la photo d'avant » annule.
+- Une étiquette posée ensuite par Intervention reprend la place avec sa propre photo.
