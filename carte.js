@@ -82,14 +82,12 @@
     for (let i = 0; i < 5200; i++) { g.fillStyle = h() < .55 ? 'rgba(126,96,50,.16)' : 'rgba(255,250,232,.42)'; g.fillRect(800 + h() * 1290, 170 + h() * 840, 2 + h() * 4, 1.5 + h() * 2.5); }
     g.restore();
   }
-  // L'allée de gravier : un arc de cercle autour de la Tour, à la même distance d'elle d'un côté à l'autre,
-  // arrêté tout droit dans le prolongement du rang 1 (contour).
+  // L'allée de gravier : un cercle régulier tout autour du pied de la Tour.
   function allee() { const { x, y, r } = CARTO_TOUR, c = new Path2D(); c.arc(x, y, r, 0, 7); return c; }
   function gravier(g) {
     const { x, y } = CARTO_TOUR, c = allee();
     const h = hasard(), teintes = ['#d0c5b0', '#efe8d9', '#c0b49c', '#ddd3c0', '#b8ab93'];
-    const devant = new Path2D(); devant.rect(x - 300, dehors(1)[1], 600, 400);   // rien au-dessus de la ligne du rang 1
-    g.save(); g.clip(contour()); g.clip(devant); g.lineJoin = 'round';
+    g.save(); g.clip(contour()); g.lineJoin = 'round';
     for (const [l, t] of [[22, .10], [15, .14], [8, .2]]) { g.strokeStyle = 'rgba(120,92,48,' + t + ')'; g.lineWidth = l; g.stroke(c); }   // bord adouci
     const jour = g.createLinearGradient(x + 170, y - 60, x - 170, y + 80);
     jour.addColorStop(0, '#ece3d0'); jour.addColorStop(1, '#d3c6ac'); g.fillStyle = jour; g.fill(c);

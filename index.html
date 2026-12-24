@@ -438,25 +438,25 @@ function cartoPoly(pts,t){/* point à la fraction t le long d'une polyligne */le
 /* Allée de gravier (rayon r) et pied des rangs 1 à 26 (rayon rangs). La Tour est vue de face, son pied est à y = 594 :
    le centre est plus haut pour que la bande ait la même largeur (89) à gauche, à droite et devant elle. */
 const CARTO_TOUR={x:1190,y:536,r:147,rangs:164};
-function cartoTourner(r,a,b){const x=1190,y=566,polaire=p=>[Math.hypot(p[0]-x,p[1]-y),(Math.atan2(p[1]-y,p[0]-x)+2*Math.PI)%(2*Math.PI)];const [d,g]=cartoLerp(polaire(a),polaire(b),(r-1)/10);return [x+d*Math.cos(g),y+d*Math.sin(g)];}
-const CARTO_FIN={11:[1110,876],12:[1146,889],13:[1186,903],14:[1231,915],15:[1279,927],16:[1330,935],17:[1380,941],18:[1424,944],19:[1468,945],20:[1516,945],21:[1566,944],22:[1626,940],23:[1690,928],24:[1745,906],25:[1790,881],26:[1830,851],27:[1865,817],28:[1891,785],29:[1915,750],30:[1935,712],31:[1953,674],32:[1966,635],33:[1980,597],34:[1994,560],35:[2008,524],36:[2019,489],37:[2029,456],38:[2036,422],39:[2041,386],40:[2046,347],41:[2051,313],42:[2056,283],43:[2061,255],44:[2066,226]};
+/* Bout des rangs côté extérieur : les rangs 1 à 10 continuent l'arrondi des rangs 11 à 20 (même courbe, écarts égaux) */
+const CARTO_FIN={1:[838,488],2:[840,538],3:[848,588],4:[863,636],5:[884,682],6:[911,724],7:[944,763],8:[981,797],9:[1022,827],10:[1065,852],11:[1110,876],12:[1146,889],13:[1186,903],14:[1231,915],15:[1279,927],16:[1330,935],17:[1380,941],18:[1424,944],19:[1468,945],20:[1516,945],21:[1566,944],22:[1626,940],23:[1690,928],24:[1745,906],25:[1790,881],26:[1830,851],27:[1865,817],28:[1891,785],29:[1915,750],30:[1935,712],31:[1953,674],32:[1966,635],33:[1980,597],34:[1994,560],35:[2008,524],36:[2019,489],37:[2029,456],38:[2036,422],39:[2041,386],40:[2046,347],41:[2051,313],42:[2056,283],43:[2061,255],44:[2066,226]};
 const CARTO_PLAN={1:6,2:6,3:6,4:6,5:6,6:6,7:6,8:6,9:6,10:4,11:4,12:8,13:8,14:9,15:10,16:11,17:11,18:13,19:14,20:15,21:16,22:18,23:19,24:19,25:19,26:21,27:22,28:23,29:24,30:23,31:24,32:24,33:24,34:23,35:23,36:22,37:22,38:21,39:20,40:18,41:17,42:16,43:15,44:15};
 /* Pied du rang sur l'arc, côté Tour : les rangs 1 à 11 puis 11 à 26 y sont répartis de façon régulière à l'œil (angles en degrés, 90 = vers le bas) */
 function cartoPied(r){const {x,y,rangs}=CARTO_TOUR,t=(r-11)/15,a=(r<=11?197-(r-1)*10:97-112*t*(.85+.15*t))*Math.PI/180;return [x+rangs*Math.cos(a),y+rangs*Math.sin(a)];}
 function cartoDebut(r){
-  if(r<=10)return cartoTourner(r,[838,488],CARTO_FIN[11]);
+  if(r<=10)return CARTO_FIN[r];
   if(r<=26)return cartoPied(r);
   if(r<=43)return cartoLerp([1322,446],[1614,216],(r-27)/16);
   return [1660,202];
 }
 function cartoFin(r){return r<=10?cartoPied(r):CARTO_FIN[r];}
-/* Contour de la vigne, d'un seul tenant, calculé depuis les bouts des rangs */
+/* Contour de la vigne : l'arrondi des bouts de rangs, refermé derrière la Tour par une seule courbe, du rang 44 au rang 1 */
 function cartoContour(){
   const marge=(p,q)=>{const l=Math.hypot(p[0]-q[0],p[1]-q[1]);return [p[0]+(p[0]-q[0])/l*12,p[1]+(p[1]-q[1])/l*12];};
   const lisse=p=>{let d='';for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+='C'+[b[0]+(c[0]-a[0])/6,b[1]+(c[1]-a[1])/6,c[0]-(e[0]-b[0])/6,c[1]-(e[1]-b[1])/6,c[0],c[1]].join(' ');}return p[0].join(' ')+d;};
-  const dehors=[],dedans=[];for(let r=1;r<=44;r++)dehors.push(r>10?marge(cartoFin(r),cartoDebut(r)):marge(cartoDebut(r),cartoFin(r)));for(let r=44;r>=27;r--)dedans.push(marge(cartoDebut(r),cartoFin(r)));
-  const coin=marge(cartoFin(1),cartoDebut(1)),angle=[dedans[17][0]+4,coin[1]];   // du rang 27, droit jusqu'à la ligne du rang 1
-  return 'M'+lisse(dehors)+'L'+lisse(dedans)+'L'+angle.join(' ')+'L'+coin.join(' ')+'Z';}
+  const dehors=[];for(let r=1;r<=44;r++)dehors.push(r>10?marge(cartoFin(r),cartoDebut(r)):marge(cartoDebut(r),cartoFin(r)));
+  const h=marge(cartoDebut(44),cartoFin(44));
+  return 'M'+lisse(dehors)+'L'+h.join(' ')+'C1350 178 850 350 '+dehors[0].join(' ')+'Z';}
 function cartoPosition(r,p,n){const a=cartoDebut(r),b=cartoFin(r),N=Math.max(n,CARTO_PLAN[r]||n,2);const t=Math.min(1,Math.max(0,(p-1)/(N-1)));return cartoLerp(a,b,r>10?1-t:t);}
 const CARTO_SIGT={malade:['🍂','Malade'],jeune:['🌱','Jeune plant'],remplacer:['⚠️','À remplacer']};
 function cartoSignaux(){try{return JSON.parse(localStorage.getItem('cartoSignal')||'{}');}catch(e){return {};}}
