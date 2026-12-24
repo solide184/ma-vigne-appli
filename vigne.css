@@ -266,3 +266,4 @@ button.mvDep{font-size:15px;padding:10px}
 body.mvLecture .cfSigB,body.mvLecture .cfSigNote,body.mvLecture .cfSigT:not(.on){display:none!important}
 /* Actualiser : cep déjà occupé */
 .mvOccupe{width:100%;margin-top:8px;padding:10px;font-size:15px;border:1.5px solid #a01c2c;color:#a01c2c;background:#fff}
+.mvSaisie input.mvNomLu{width:100%;max-width:none;box-sizing:border-box}
