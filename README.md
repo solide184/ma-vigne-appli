@@ -36,3 +36,9 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - « Reprendre la photo » (administrateur) remplace la photo de la fiche. Ce n'est pas une pose : aucune demande, date de pose ni statistique ne change (`reprendrePhoto` du serveur, onglet « Photos reprises » du registre).
 - L'ancienne photo reste dans le Drive et se voit depuis l'historique. « Remettre la photo d'avant » annule.
 - Une étiquette posée ensuite par Intervention reprend la place avec sa propre photo.
+
+## Publication
+
+`.github/verifier.js` contrôle la syntaxe, ouvre tous les écrans avec un serveur factice et lit une étiquette dessinée. La publication s'arrête s'il échoue. Ensuite, la page en ligne est comparée au dépôt.
+
+Composants d'autres auteurs : [LICENCES.md](LICENCES.md).

@@ -1,0 +1,7 @@
+# Propose les mises à jour des outils de publication, une fois par mois.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
