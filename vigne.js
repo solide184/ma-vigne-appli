@@ -242,6 +242,7 @@
       return r;
     };
     try { window.mvScanner && mvScanner.installer(); } catch (e) { console.warn('scanner', e); }
+    try { if (admin && window.mvTour) mvTour.installer(); } catch (e) { console.warn('tour', e); }
     try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
     try { sonderDrive(Object.keys(FOC()).find(k => !/_m$/.test(k))); } catch (e) {}
     // Une carte affichée depuis le Drive (déjà envoyée) ne peut pas être recopiée en JPG : on ne tente pas.

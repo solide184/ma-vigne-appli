@@ -8,7 +8,7 @@
   'use strict';
   const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
   const LENT = 5000;            // au-delà, le direct n'aide pas : on conseille la photo
-  let ecran = null, flux = null, refuse = false, tour = 0;
+  let ecran = null, flux = null, refuse = false, tour = 0, suite = null;
 
   const possible = () => !refuse && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) &&
     typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap !== 'undefined';
@@ -17,26 +17,36 @@
   function fermer() {
     tour++; couper(flux); flux = null;
     if (ecran) { ecran.remove(); ecran = null; document.documentElement.classList.remove('mvDirectOuvert'); if (window.mvScanner) mvScanner.dessiner(); }
+    const s = suite; suite = null; if (s && s.ferme) s.ferme();
   }
 
-  // appareilPhoto : ouvre l'appareil photo du téléphone, comme avant
-  async function ouvrir(appareilPhoto) {
-    fermer(); const moi = ++tour;
+  // appareilPhoto : ouvre l'appareil photo du téléphone, comme avant.
+  // mode (facultatif, tour du parc) : la caméra reste ouverte d'une étiquette à l'autre.
+  //   entete() → texte du haut ; preciser(l) → lecture complétée ; lu(l, image, vignette) et photo(fichier) → ce qu'il faut afficher ; ferme()
+  async function ouvrir(appareilPhoto, mode) {
+    fermer(); const moi = ++tour; suite = mode || null;
     ecran = el('div', null, 'mvDirect'); ecran.setAttribute('role', 'dialog'); ecran.setAttribute('aria-label', 'Scanner en direct');
     const video = el('video'); video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
     const cadre = el('div', null, 'mvDirectCadre'), info = el('div', 'Ouverture de la caméra…', 'mvDirectInfo'); info.setAttribute('role', 'status');
     const bas = el('div', null, 'mvDirectBas');
     const x = el('button', 'Fermer', 'mvDirectTexte'), photo = el('button', null, 'mvDirectPhoto'), autre = el('button', 'Appareil photo', 'mvDirectTexte');
     [x, photo, autre].forEach(b => { b.type = 'button'; }); photo.setAttribute('aria-label', 'Prendre la photo');
-    bas.append(x, photo, autre); ecran.append(video, cadre, info, bas); document.body.append(ecran); document.documentElement.classList.add('mvDirectOuvert');
+    const tete = el('div', mode ? mode.entete() : '', 'mvDirectTete'); tete.hidden = !mode;
+    bas.append(x, photo, autre); ecran.append(video, cadre, tete, info, bas); document.body.append(ecran); document.documentElement.classList.add('mvDirectOuvert');
     const dire = (t, trouve) => { if (moi !== tour) return; info.replaceChildren(...[].concat(t)); info.classList.toggle('trouve', !!trouve); cadre.classList.toggle('trouve', !!trouve); };
+    const etat = { pause: false, relire: false, entete: () => { if (mode) tete.textContent = mode.entete(); } };
     const classique = () => { fermer(); appareilPhoto(); };
     x.onclick = fermer; autre.onclick = classique;
     photo.onclick = async () => {
       if (!flux || !video.videoWidth) return classique();   // caméra pas prête : appareil photo du téléphone
       photo.disabled = true;
-      try { const f = await prendre(video); if (moi !== tour) return; fermer(); mvScanner.scanner([f]); }
-      catch (e) { console.warn('photo', e); if (moi === tour) { photo.disabled = false; dire('La photo n’a pas marché. Touche « Appareil photo ».'); } }
+      try { const f = await prendre(video); if (moi !== tour) return;
+        if (!mode) { fermer(); mvScanner.scanner([f]); return; }
+        etat.pause = true; dire('Lecture de la photo…');
+        const m = await mode.photo(f); if (moi !== tour) return;
+        etat.entete(); dire(m || 'Vise une étiquette dans le cadre', !!m); etat.relire = true; photo.disabled = false;
+      } catch (e) { console.warn('photo', e); if (moi === tour) { photo.disabled = false; dire('La photo n’a pas marché. Touche « Appareil photo ».'); } }
+      finally { etat.pause = false; }
     };
     // la lecture se prépare pendant que la caméra s'ouvre
     const pret = mvScanner.preparer(t => { if (flux) dire(t); }).then(() => { if (moi === tour) mvScanner.chauffer(); }); pret.catch(() => {});
@@ -48,7 +58,7 @@
       if (moi !== tour) return;
       refuse = true; console.warn('caméra', e && e.name); classique(); return;   // refusée ou absente : comme avant, et pour les fois suivantes aussi
     }
-    suivre(moi, video, cadre, dire, pret);
+    suivre(moi, video, cadre, dire, pret, mode, etat);
   }
 
   // Photo à la meilleure qualité disponible ; à défaut, l'image de la caméra
@@ -65,30 +75,35 @@
   }
 
   // Partie de l'image visible dans le cadre à l'écran
-  function decouper(video, cadre) {
+  function decouper(video, cadre, image) {
     const v = video.getBoundingClientRect(), r = cadre.getBoundingClientRect(), W = video.videoWidth, H = video.videoHeight;
     const k = Math.max(v.width / W, v.height / H), x = (r.left - v.left - (v.width - W * k) / 2) / k, y = (r.top - v.top - (v.height - H * k) / 2) / k, w = r.width / k, h = r.height / k;
     const e = Math.min(1, 900 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * e); c.height = Math.round(h * e);
-    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(video, x, y, w, h, 0, 0, c.width, c.height); return c;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(image || video, x, y, w, h, 0, 0, c.width, c.height); return c;
   }
 
-  async function suivre(moi, video, cadre, dire, pret) {
+  async function suivre(moi, video, cadre, dire, pret, mode, etat) {
     try { await pret; }
     catch (e) { dire('Le scanner a besoin d’internet la première fois. Tu peux fermer et taper le nom.'); return; }
     dire('Vise une étiquette dans le cadre');
-    let avant = '', affiche = '', ratees = 0, erreurs = 0; const temps = [];
+    let avant = '', affiche = '', ratees = 0, erreurs = 0; const temps = [], plein = mode && document.createElement('canvas');   // l'image entière d'où vient la lecture
     while (moi === tour) {
       if (document.hidden) { fermer(); return; }
-      if (video.readyState < 2) { await new Promise(r => setTimeout(r, 200)); continue; }
-      const t = Date.now(), c = decouper(video, cadre);
-      let l = null; try { l = await mvScanner.lireImage(c); erreurs = 0; } catch (e) { if (moi !== tour) return; if (++erreurs > 2) { dire('Le direct ne marche pas sur ce téléphone. Prends la photo avec le bouton rond.'); return; } }
+      if (etat.pause || video.readyState < 2) { await new Promise(r => setTimeout(r, 200)); continue; }
+      if (etat.relire) { etat.relire = false; avant = affiche = ''; ratees = -4; }   // laisse le temps de lire le résultat de la photo
+      if (plein) { plein.width = video.videoWidth; plein.height = video.videoHeight; plein.getContext('2d').drawImage(video, 0, 0); }
+      const t = Date.now(), c = decouper(video, cadre, plein);
+      let l = null; try { l = await mvScanner.lireImage(c); if (mode && l) l = mode.preciser(l); erreurs = 0; } catch (e) { if (moi !== tour) return; if (++erreurs > 2) { dire('Le direct ne marche pas sur ce téléphone. Prends la photo avec le bouton rond.'); return; } }
       if (moi !== tour) return;
+      if (etat.pause) { c.width = c.height = 0; continue; }
       temps.push(Date.now() - t);
       const lent = temps.length > 3 && temps.slice(-3).every(x => x > LENT);
       if (l && l.sur) {
         ratees = 0;
         if ((l.cep === avant || l.fort) && l.cep !== affiche) {   // même cep deux fois de suite, ou nom et plaque d'accord : on l'affiche
-          affiche = l.cep; const s = el('span'); s.append(el('strong', l.nom), el('small', l.place)); dire([el('b', l.cep), s], true); l.garder();
+          affiche = l.cep;
+          if (mode) { const m = await mode.lu(l, plein); if (moi !== tour) return; if (!etat.pause) { etat.entete(); dire(m, true); } }
+          else { const s = el('span'); s.append(el('strong', l.nom), el('small', l.place)); dire([el('b', l.cep), s], true); l.garder(); }
           if (navigator.vibrate) navigator.vibrate(60);
         } else if (l.cep !== avant && affiche && l.cep !== affiche) { affiche = ''; dire('Lecture…'); }
         avant = l.cep;

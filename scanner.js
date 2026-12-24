@@ -106,7 +106,7 @@
         for (const o of l) {
           const r = mvLecture.rattacher(o, registre);
           trouvees++;
-          ranger({ vig: mvLecture.vignette(c, o.cadre), texte: o.lignes.join(' '), choix: r.choix.filter(x => x.score >= r.choix[0].score - 0.15 || x.part >= r.choix[0].part - 0.02).map(x => ({ cep: x.cep, nom: x.nom })), exact: !!r.choix[0] && r.choix[0].part >= 0.85, cep: r.sur ? r.choix[0].cep : '' });
+          ranger(lue(c, o, r));
         }
         c.width = c.height = 0;
       }
@@ -117,6 +117,14 @@
       console.warn('scanner', e);
       info = !navigator.onLine || e.message === 'téléchargement' || e.name === 'TypeError' ? 'Le scanner a besoin d’internet la première fois. Réessaie avec du réseau, ou tape le nom.' : 'La photo n’a pas pu être lue. Réessaie, ou tape le nom.';
     } finally { if (moi === essai) { enCours = false; dessiner(); } }
+  }
+  const proches = r => r.choix.filter(x => x.score >= r.choix[0].score - 0.15 || x.part >= r.choix[0].part - 0.02);
+  const lue = (toile, o, r) => ({ vig: mvLecture.vignette(toile, o.cadre), texte: o.lignes.join(' '), choix: proches(r).map(x => ({ cep: x.cep, nom: x.nom })), exact: !!r.choix[0] && r.choix[0].part >= 0.85, cep: r.sur ? r.choix[0].cep : '' });
+  // Pour le tour du parc (tour.js) : une photo → les étiquettes lues, sans rien afficher dans Rechercher.
+  async function lireFichier(fichier) {
+    await preparer();
+    const toile = await ouvrirPhoto(fichier), l = await lire(toile), registre = fiches();
+    return { toile, lues: l.map(o => { const r = mvLecture.rattacher(o, registre); return Object.assign(lue(toile, o, r), { proches: proches(r) }); }) };
   }
   function ranger(o) {   // la même étiquette scannée deux fois ne compte qu'une fois
     lus = lus.filter(x => o.cep ? x.cep !== o.cep : x.cep || x.texte !== o.texte);
@@ -206,8 +214,8 @@
   async function lireImage(toile) {
     const [o] = await lire(toile, true); if (!o) return null;
     const r = mvLecture.rattacher(o, fiches()), a = r.choix[0], f = a && fiche(a.cep), texte = o.lignes.join(' ');
-    return { sur: r.sur && !!f, fort: r.sur && !!f && a.accord > 0 && a.texte > 0.9 && o.c > 0.9, texte, choix: r.choix.length, cep: a ? a.cep : '', nom: a ? a.nom : '', place: f ? place(f) : '',
+    return { sur: r.sur && !!f, fort: r.sur && !!f && a.accord > 0 && a.texte > 0.9 && o.c > 0.9, texte, choix: r.choix.length, proches: proches(r), vignette: () => mvLecture.vignette(toile, o.cadre), cep: a ? a.cep : '', nom: a ? a.nom : '', place: f ? place(f) : '',
       garder: () => ranger({ vig: mvLecture.vignette(toile, o.cadre), texte, choix: [{ cep: a.cep, nom: a.nom }], cep: a.cep }) };
   }
-  window.mvScanner = { installer, scanner, dessiner, lireImage, chauffer, preparer: f => { suivi = f; return preparer(); } };
+  window.mvScanner = { installer, scanner, dessiner, lireImage, lireFichier, place, ETAT, chauffer, preparer: f => { suivi = f; return preparer(); } };
 })();
