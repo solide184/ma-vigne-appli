@@ -26,6 +26,8 @@
     if (c && Date.now() - c.t < 45000) return c.p;
     const p = api(fn, args); CACHE[k] = { t: Date.now(), p: p };
     p.catch(() => { delete CACHE[k]; });
+    // dernière lecture gardée dans le téléphone : dans la vigne, le scanner d'Intervention marche aussi sans réseau
+    if (fn === 'demandes' || fn === 'inventaire') p.then(r => { if (Array.isArray(r) && r.length) LS.set('mv_' + fn, JSON.stringify(r)); }).catch(() => {});
     return p;
   }
   async function api(fn, args, opts) {
@@ -103,15 +105,16 @@
     $('mvBouton').replaceChildren();
     google.accounts.id.renderButton($('mvBouton'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'fr', width: 280 });
   }
+  function oublier() { ['mv_donnees', 'mv_donnees_v', 'mv_demandes', 'mv_inventaire', 'mv_rangs_vue'].forEach(LS.del); }
   function deconnecte(message) {
     session = ''; moi = null; LS.del('mv_session'); LS.del('mv_moi');
-    LS.del('mv_donnees'); LS.del('mv_donnees_v'); LS.del('mv_rangs_vue');   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
+    oublier();   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
     if (!demarre) connexion(message);
     else { LS.set('mv_message', message || ''); location.reload(); }
   }
   async function seDeconnecter() {
     try { await api('deconnexion'); } catch (e) {}
-    LS.del('mv_donnees'); LS.del('mv_donnees_v'); LS.del('mv_rangs_vue');
+    oublier();
     deconnecte('Tu es déconnecté.');
   }
 
@@ -243,6 +246,7 @@
     };
     try { window.mvRangs && admin && mvRangs.installer(); } catch (e) { console.warn('rangs', e); }
     try { window.mvScanner && mvScanner.installer(); } catch (e) { console.warn('scanner', e); }
+    try { window.mvPose && mvPose.installer(); } catch (e) { console.warn('pose', e); }
     try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
     try { sonderDrive(Object.keys(FOC()).find(k => !/_m$/.test(k))); } catch (e) {}
     // Une carte affichée depuis le Drive (déjà envoyée) ne peut pas être recopiée en JPG : on ne tente pas.
