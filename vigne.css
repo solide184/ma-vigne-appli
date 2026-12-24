@@ -155,6 +155,32 @@ button.mvDep{font-size:15px;padding:10px}
 .mvDirectTexte{min-height:48px;background:none;border:0;color:#fff7e6;font-size:15px;font-weight:700;cursor:pointer}
 .mvDirectPhoto{width:76px;height:76px;padding:0;border-radius:50%;border:5px solid #bd9755;background:#fffaf1;cursor:pointer}
 .mvDirectPhoto:disabled{opacity:.5}
+/* Nouveaux compagnons : qui poser, préparer ses poses, rangs à compléter */
+.mvRangs{margin:12px 0}
+.mvPersonnes{display:flex;flex-direction:column;gap:8px}
+.mvPersonnes button.mvPersonne{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 16px;border:1.5px solid #bd9755;border-radius:14px;background:#fffaf1;color:#590b1e;font-size:17px;font-weight:700;text-align:left}
+.mvPersonne span{min-width:0;overflow-wrap:anywhere}
+.mvPersonne b{font:800 24px/1 Georgia,'Times New Roman',serif;color:#6d0f22}
+.mvPersonnes button.mvPersonne.on{background:linear-gradient(140deg,#f6e3bd,#e9cf9a);box-shadow:0 0 0 3px #6d0f22 inset}
+.mvRangsChoix{font-weight:700;color:#590b1e;padding:8px 2px}.mvRangsChoix:empty{display:none}
+.mvRangs details{margin-top:12px;border:1.5px solid #d6b98c;border-radius:16px;background:#fffdf8;padding:0 14px}
+.mvRangs summary{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;cursor:pointer;color:#6d0f22;font-size:17px;font-weight:800;list-style:none}
+.mvRangs summary::-webkit-details-marker{display:none}
+.mvRangs summary small{margin-left:auto;color:#7a5a3a;font-size:14px;font-weight:600}
+.mvRangs summary::after{content:'▾';color:#a07a3a}.mvRangs details[open] summary::after{content:'▴'}
+.mvRangsCorps{padding-bottom:14px}.mvRangsCorps p{margin:4px 0 8px}
+.mvRangsSous{margin:14px 0 4px;color:#590b1e;font-weight:800}
+.mvRangsPour{color:#6d0f22;font-weight:700}
+.mvGens,.mvRangsLigne{padding:10px 0;border-top:1px solid #eadcc4}
+.mvGens.on{margin:0 -8px;padding:10px 8px;border-radius:10px;background:#f7ead0}
+.mvGensNom{display:flex;flex-direction:column;overflow-wrap:anywhere}.mvGensNom small{color:#7a5a3a;font-size:14px}
+.mvGensAct,.mvRangsCeps{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.mvRangsTitre{display:flex;gap:8px;align-items:baseline}.mvRangsTitre span{flex:1;min-width:0;color:#7a5a3a;overflow-wrap:anywhere}
+.mvRangsTitre em{font-style:normal;font-weight:700;color:#590b1e;white-space:nowrap}
+.mvRangs button.mvRangsCep,.mvRangs button.mvRangsPlus,.mvRangs button.mvRangsRes{width:auto;min-height:44px;margin:0;padding:8px 14px;border:1.5px solid #bd9755;border-radius:12px;background:#fffaf1;color:#590b1e;font-size:16px;font-weight:700}
+.mvRangs button.mvRangsRes{background:#6d0f22;color:#fff7e6}
+.mvRangs button.mvRangsCep.on{background:linear-gradient(140deg,#f6e3bd,#e9cf9a);box-shadow:0 0 0 2px #6d0f22 inset}
+.mvRangs button:disabled{opacity:.5}
 
 /* scanner dans l'écran Intervention (pose.js) */
 #mvPose{margin:0 0 10px}

@@ -105,7 +105,7 @@
     $('mvBouton').replaceChildren();
     google.accounts.id.renderButton($('mvBouton'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'fr', width: 280 });
   }
-  function oublier() { ['mv_donnees', 'mv_donnees_v', 'mv_demandes', 'mv_inventaire'].forEach(LS.del); }
+  function oublier() { ['mv_donnees', 'mv_donnees_v', 'mv_demandes', 'mv_inventaire', 'mv_rangs_vue'].forEach(LS.del); }
   function deconnecte(message) {
     session = ''; moi = null; LS.del('mv_session'); LS.del('mv_moi');
     oublier();   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
@@ -244,6 +244,7 @@
       if (admin && ids && ids.length) api('majDonnees', [ids.map(id => ({ op: 'envoye', id: id, v: val }))]).catch(() => {});
       return r;
     };
+    try { window.mvRangs && admin && mvRangs.installer(); } catch (e) { console.warn('rangs', e); }
     try { window.mvScanner && mvScanner.installer(); } catch (e) { console.warn('scanner', e); }
     try { window.mvPose && mvPose.installer(); } catch (e) { console.warn('pose', e); }
     try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
