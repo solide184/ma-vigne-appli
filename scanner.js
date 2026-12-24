@@ -75,8 +75,8 @@
 
   // ---------------------------------------------------------------- noms du registre
   const FINI = ['Posé', 'Remplacé', 'Retiré', 'Annulé'];
-  function fiches() {
-    return CARTO.D.fiches.map(f => {
+  function fiches(D) {
+    return (D || CARTO.D).fiches.map(f => {
       const x = f.inv, noms = new Set(), libre = f.v.libre;
       const ajouter = n => { n = String(n || '').split('(+')[0].trim(); if (n) noms.add(n); };
       if (!libre) [x.source, x.constate, x.nomDemande].forEach(ajouter);
@@ -209,5 +209,5 @@
     return { sur: r.sur && !!f, fort: r.sur && !!f && a.accord > 0 && a.texte > 0.9 && o.c > 0.9, texte, choix: r.choix.length, cep: a ? a.cep : '', nom: a ? a.nom : '', place: f ? place(f) : '',
       garder: () => ranger({ vig: mvLecture.vignette(toile, o.cadre), texte, choix: [{ cep: a.cep, nom: a.nom }], cep: a.cep }) };
   }
-  window.mvScanner = { installer, scanner, dessiner, lireImage, chauffer, preparer: f => { suivi = f; return preparer(); } };
+  window.mvScanner = { installer, scanner, dessiner, lireImage, chauffer, dejaLa, fiches, lire, ouvrirPhoto, liberer: fermer, preparer: f => { suivi = f; return preparer(); } };
 })();

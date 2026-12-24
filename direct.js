@@ -20,7 +20,10 @@
   }
 
   // appareilPhoto : ouvre l'appareil photo du téléphone, comme avant
-  async function ouvrir(appareilPhoto) {
+  // Par défaut, le direct sert l'écran Rechercher. L'écran Intervention (pose.js) donne ses propres fonctions :
+  // lireImage(toile), scanner([photo]) et trouve(lecture), appelée quand une lecture est confirmée (la caméra se ferme alors toute seule).
+  async function ouvrir(appareilPhoto, pour) {
+    pour = pour || mvScanner;
     fermer(); const moi = ++tour;
     ecran = el('div', null, 'mvDirect'); ecran.setAttribute('role', 'dialog'); ecran.setAttribute('aria-label', 'Scanner en direct');
     const video = el('video'); video.muted = true; video.playsInline = true; video.setAttribute('playsinline', '');
@@ -35,7 +38,7 @@
     photo.onclick = async () => {
       if (!flux || !video.videoWidth) return classique();   // caméra pas prête : appareil photo du téléphone
       photo.disabled = true;
-      try { const f = await prendre(video); if (moi !== tour) return; fermer(); mvScanner.scanner([f]); }
+      try { const f = await prendre(video); if (moi !== tour) return; fermer(); pour.scanner([f]); }
       catch (e) { console.warn('photo', e); if (moi === tour) { photo.disabled = false; dire('La photo n’a pas marché. Touche « Appareil photo ».'); } }
     };
     // la lecture se prépare pendant que la caméra s'ouvre
@@ -48,7 +51,7 @@
       if (moi !== tour) return;
       refuse = true; console.warn('caméra', e && e.name); classique(); return;   // refusée ou absente : comme avant, et pour les fois suivantes aussi
     }
-    suivre(moi, video, cadre, dire, pret);
+    suivre(moi, video, cadre, dire, pret, pour);
   }
 
   // Photo à la meilleure qualité disponible ; à défaut, l'image de la caméra
@@ -72,7 +75,7 @@
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(video, x, y, w, h, 0, 0, c.width, c.height); return c;
   }
 
-  async function suivre(moi, video, cadre, dire, pret) {
+  async function suivre(moi, video, cadre, dire, pret, pour) {
     try { await pret; }
     catch (e) { dire('Le scanner a besoin d’internet la première fois. Tu peux fermer et taper le nom.'); return; }
     dire('Vise une étiquette dans le cadre');
@@ -81,15 +84,16 @@
       if (document.hidden) { fermer(); return; }
       if (video.readyState < 2) { await new Promise(r => setTimeout(r, 200)); continue; }
       const t = Date.now(), c = decouper(video, cadre);
-      let l = null; try { l = await mvScanner.lireImage(c); erreurs = 0; } catch (e) { if (moi !== tour) return; if (++erreurs > 2) { dire('Le direct ne marche pas sur ce téléphone. Prends la photo avec le bouton rond.'); return; } }
+      let l = null; try { l = await pour.lireImage(c); erreurs = 0; } catch (e) { if (moi !== tour) return; if (++erreurs > 2) { dire('Le direct ne marche pas sur ce téléphone. Prends la photo avec le bouton rond.'); return; } }
       if (moi !== tour) return;
       temps.push(Date.now() - t);
       const lent = temps.length > 3 && temps.slice(-3).every(x => x > LENT);
       if (l && l.sur) {
         ratees = 0;
         if ((l.cep === avant || l.fort) && l.cep !== affiche) {   // même cep deux fois de suite, ou nom et plaque d'accord : on l'affiche
-          affiche = l.cep; const s = el('span'); s.append(el('strong', l.nom), el('small', l.place)); dire([el('b', l.cep), s], true); l.garder();
+          affiche = l.cep; const s = el('span'); s.append(el('strong', l.nom), el('small', l.place)); dire(l.numero === '' ? [s] : [el('b', l.cep), s], true); l.garder();
           if (navigator.vibrate) navigator.vibrate(60);
+          if (pour.trouve) { setTimeout(() => { if (moi === tour) { fermer(); pour.trouve(l); } }, 700); return; }
         } else if (l.cep !== avant && affiche && l.cep !== affiche) { affiche = ''; dire('Lecture…'); }
         avant = l.cep;
       } else if (++ratees >= 2) {
