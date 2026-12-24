@@ -62,39 +62,13 @@
   }
   function rond(g, x, y, r, fond) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fond; g.fill(); }
   function trait(g, a, b, couleur, l) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = couleur; g.lineWidth = l; g.lineCap = 'round'; g.stroke(); }
-  function avecOmbre(g, dy, flou, couleur, f) { g.save(); g.shadowColor = couleur; g.shadowOffsetY = dy * PLAN.k; g.shadowBlur = flou * PLAN.k; f(); g.restore(); }
-  // Courbe souple qui passe par une suite de points.
-  function lisse(p) {
-    let d = '';
-    for (let i = 0; i < p.length - 1; i++) {
-      const a = p[i - 1] || p[i], b = p[i], c = p[i + 1], e = p[i + 2] || c;
-      d += 'C' + [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6, c[0], c[1]].join(' ');
-    }
-    return p[0].join(' ') + d;
-  }
-  // L'escalier du plan de 2004 n'existe plus : sur la carte, les rangs 1 à 10 tournent autour de la Tour jusqu'au
-  // rang 11, dans la continuité de l'éventail, avec du gravier autour d'elle. (La Cartographie, elle, ne change pas.)
-  const AXE = { x: 1190, y: 566, r: 134 };
-  function tourner(r, a, b) {   // point du rang r, entre le rang 1 (a) et le rang 11 (b), en tournant autour de la Tour
-    const { x, y } = AXE, polaire = p => [Math.hypot(p[0] - x, p[1] - y), (Math.atan2(p[1] - y, p[0] - x) + 2 * Math.PI) % (2 * Math.PI)];
-    const [d, angle] = cartoLerp(polaire(a), polaire(b), (r - 1) / 10);
-    return [x + d * Math.cos(angle), y + d * Math.sin(angle)];
-  }
-  const dehors = r => r > 10 ? cartoFin(r) : tourner(r, cartoDebut(1), cartoFin(11));    // bout côté extérieur de la vigne
-  const dedans = r => r > 10 ? cartoDebut(r) : tourner(r, cartoFin(1), cartoDebut(11));  // bout côté Tour
-  function placeSurPlan(r, p, n) {
-    const q = cartoPosition(r, p, n); if (r > 10) return q;
-    const a = cartoDebut(r)[0]; return cartoLerp(dehors(r), dedans(r), (q[0] - a) / (cartoFin(r)[0] - a));
-  }
+  function avecOmbre(g, dy, flou, couleur, f) { const k = g.getTransform().a; g.save(); g.shadowColor = couleur; g.shadowOffsetY = dy * k; g.shadowBlur = flou * k; f(); g.restore(); }
+  // La vigne d'un seul tenant : contour et rangs viennent de la Cartographie (index.html).
+  const dehors = r => r > 10 ? cartoFin(r) : cartoDebut(r);    // bout côté extérieur
+  const dedans = r => r > 10 ? cartoDebut(r) : cartoFin(r);    // bout côté Tour
   // Suite toujours identique : mêmes grains et mêmes cailloux sur toutes les cartes.
   function hasard() { let n = 7; return () => (n = n * 16807 % 2147483647) / 2147483647; }
-  function contour() {
-    const marge = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]); return [p[0] + (p[0] - q[0]) / l * 12, p[1] + (p[1] - q[1]) / l * 12]; };
-    const tour = [], est = [];
-    for (let r = 1; r <= 44; r++) tour.push(marge(dehors(r), dedans(r)));
-    for (let r = 44; r >= 26; r--) est.push(marge(cartoDebut(r), cartoFin(r)));
-    return new Path2D('M' + lisse(tour) + 'L' + lisse(est) + 'L' + marge(dedans(1), dehors(1)).join(' ') + 'Z');
-  }
+  const contour = () => new Path2D(cartoContour());
   function terrain(g) {
     const c = contour();
     g.lineJoin = 'round';
@@ -108,22 +82,10 @@
     for (let i = 0; i < 5200; i++) { g.fillStyle = h() < .55 ? 'rgba(126,96,50,.16)' : 'rgba(255,250,232,.42)'; g.fillRect(800 + h() * 1290, 170 + h() * 840, 2 + h() * 4, 1.5 + h() * 2.5); }
     g.restore();
   }
-  // L'allée de gravier qui fait le tour de la Tour : elle va jusqu'au pied des rangs,
-  // et s'arrête tout droit dans le prolongement du rang 1.
-  function allee() {
-    const { x, y, r } = AXE, pts = [];
-    for (let n = 1; n <= 26; n++) { const p = dedans(n); pts.push([Math.atan2(p[1] - y, p[0] - x), Math.min(176, Math.hypot(p[0] - x, p[1] - y) - 17)]); }
-    for (const [a, d] of [[-2.9, 185], [-2.6, 185], [-2.1, 160], [-1.6, r], [-1.1, r]]) pts.push([a, d]);
-    const c = pts.map(p => [(p[0] + 2 * Math.PI) % (2 * Math.PI), p[1]]).sort((a, b) => a[0] - b[0]);
-    const bord = Array.from({ length: 72 }, (_, i) => {   // rayon lissé tous les 5 degrés
-      const a = i * Math.PI / 36; let s = 0, t = 0;
-      for (const [b, d] of c) { const e = Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI), q = Math.exp(-e * e / .03); s += q * d; t += q; }
-      const d = s / t; return [x + d * Math.cos(a), y + d * Math.sin(a)];
-    });
-    return new Path2D('M' + bord.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z');
-  }
+  // L'allée de gravier : un cercle régulier tout autour du pied de la Tour.
+  function allee() { const { x, y, r } = CARTO_TOUR, c = new Path2D(); c.arc(x, y, r, 0, 7); return c; }
   function gravier(g) {
-    const { x, y } = AXE, c = allee();
+    const { x, y } = CARTO_TOUR, c = allee();
     const h = hasard(), teintes = ['#d0c5b0', '#efe8d9', '#c0b49c', '#ddd3c0', '#b8ab93'];
     g.save(); g.clip(contour()); g.lineJoin = 'round';
     for (const [l, t] of [[22, .10], [15, .14], [8, .2]]) { g.strokeStyle = 'rgba(120,92,48,' + t + ')'; g.lineWidth = l; g.stroke(c); }   // bord adouci
@@ -170,14 +132,15 @@
     g.strokeStyle = '#d9b777'; g.lineWidth = 2.5; g.stroke(f);
     g.fillStyle = '#fff8ec'; g.font = '900 66px Lato900'; g.textAlign = 'center'; g.fillText(cep, cx, py + 23); g.textAlign = 'left';
   }
+  function ombreRang(g, p, d) { trait(g, [p[0] - 4, p[1] + 5], [d[0] - 4, d[1] + 5], 'rgba(96,70,28,.16)', 8); }
   function dessinerPlan(g, l, cep, tour) {
     g.save(); g.translate(PLAN.x, PLAN.y); g.scale(PLAN.k, PLAN.k); g.translate(-770, -78);
     terrain(g);
-    const places = n => l.rangs[n].map(p => placeSurPlan(n, p, l.rangs[n].length));
+    const places = n => l.rangs[n].map(p => cartoPosition(n, p, l.rangs[n].length));
     for (const n of Object.keys(l.rangs).map(Number)) {
       if (n === l.rang) continue;
       const [p, d] = [dehors(n), dedans(n)];
-      trait(g, [p[0] - 4, p[1] + 5], [d[0] - 4, d[1] + 5], 'rgba(96,70,28,.16)', 8);
+      ombreRang(g, p, d);
       trait(g, p, d, 'rgba(140,154,98,.6)', 7);
       for (const q of places(n)) { rond(g, q[0] - 2.5, q[1] + 3, 6.8, 'rgba(70,50,16,.28)'); rond(g, q[0], q[1], 6.6, '#6b7d41'); rond(g, q[0] + 1.8, q[1] - 1.9, 2.4, '#96a766'); }
     }
@@ -185,9 +148,25 @@
     trait(g, a, b, '#fffaf0', 26); trait(g, a, b, '#8d1030', 13);
     for (const q of places(l.rang)) rond(g, q[0], q[1], 4, '#f3dcae');
     gravier(g); dessinerTour(g, tour);
-    const ici = placeSurPlan(l.rang, l.pos, l.rangs[l.rang].length);
+    const ici = cartoPosition(l.rang, l.pos, l.rangs[l.rang].length);
     plaque(g, ici[0], ici[1], cep);
     g.restore();
+  }
+  // Fond de la Cartographie : le même terrain, sans les ceps, que l'appli pose par-dessus. Dessiné une seule fois.
+  let fondVigne = null;
+  function mvFondVigne([x, y, w, h]) {
+    if (!fondVigne) fondVigne = (async () => {
+      const tour = await charger('carte/tour.webp'), c = document.createElement('canvas'), k = 2;
+      c.width = w * k; c.height = h * k;
+      const g = c.getContext('2d'); g.fillStyle = '#faf5eb'; g.fillRect(0, 0, c.width, c.height);
+      g.scale(k, k); g.translate(-x, -y);
+      terrain(g); for (let r = 1; r <= 44; r++) ombreRang(g, dehors(r), dedans(r));
+      gravier(g); dessinerTour(g, tour);
+      const image = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .92)); c.width = 0;
+      if (!image) throw new Error('fond de la vigne');
+      return URL.createObjectURL(image);
+    })().catch(e => { fondVigne = null; throw e; });
+    return fondVigne;
   }
   function dessinerPlace(g, o, plan, iw, ih) {
     g.fillStyle = '#fbf7f0'; g.fillRect(15, 478, 1092, 924);
@@ -233,14 +212,16 @@
     }
     // nom (2 lignes max, bordeaux)
     const nom = String(o.nom || '').toUpperCase();
-    const { lignes, s } = lignesNom(g, nom, 560);
-    g.fillStyle = 'rgb(110,16,40)'; g.textBaseline = 'top'; g.font = '900 ' + s + 'px Lato900';
-    let y = lignes.length === 2 ? 262 : 305;
-    for (const l of lignes) { g.fillText(l, 58, y + s * 0.08); y += Math.round(s * 1.02); }
+    const { lignes, s } = lignesNom(g, nom, 555);
+    g.fillStyle = 'rgb(110,16,40)'; g.textBaseline = 'alphabetic'; g.font = '900 ' + s + 'px Lato900';
+    // centré à l'encre près dans la zone 58-613, au milieu de la hauteur libre sous « Parrainage de cep »
+    const cap = g.measureText('H').actualBoundingBoxAscent, pas = Math.round(s * 1.02);
+    let y = 352 + (cap - pas * (lignes.length - 1)) / 2;
+    for (const l of lignes) { const m = g.measureText(l); g.fillText(l, 335.5 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, y); y += pas; }
     // numéro du cep
     g.font = '900 150px Lato900'; g.fillStyle = 'rgb(255,248,236)';
-    const w = g.measureText(o.cep).width;
-    g.fillText(o.cep, 870 - w / 2, 292 + 18);
+    const m = g.measureText(o.cep);
+    g.fillText(o.cep, 874.5 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, 359 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
     const jpeg = c.toDataURL('image/jpeg', 0.9);
     const v = document.createElement('canvas'); v.width = 440; v.height = 550;
     v.getContext('2d').drawImage(c, 0, 0, 440, 550);
@@ -252,4 +233,5 @@
   global.mvDessinerCarte = mvDessinerCarte;
   global.mvCadrageCarte = cadrage;
   global.mvPlaceCep = mvPlaceCep;
+  global.mvFondVigne = mvFondVigne;
 })(window);
