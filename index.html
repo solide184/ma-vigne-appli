@@ -454,8 +454,9 @@ function cartoFin(r){return r<=10?cartoPied(r):CARTO_FIN[r];}
 function cartoContour(){
   const marge=(p,q)=>{const l=Math.hypot(p[0]-q[0],p[1]-q[1]);return [p[0]+(p[0]-q[0])/l*12,p[1]+(p[1]-q[1])/l*12];};
   const lisse=p=>{let d='';for(let i=0;i<p.length-1;i++){const a=p[i-1]||p[i],b=p[i],c=p[i+1],e=p[i+2]||c;d+='C'+[b[0]+(c[0]-a[0])/6,b[1]+(c[1]-a[1])/6,c[0]-(e[0]-b[0])/6,c[1]-(e[1]-b[1])/6,c[0],c[1]].join(' ');}return p[0].join(' ')+d;};
-  const dehors=[],dedans=[];for(let r=1;r<=44;r++)dehors.push(r>10?marge(cartoFin(r),cartoDebut(r)):marge(cartoDebut(r),cartoFin(r)));for(let r=44;r>=26;r--)dedans.push(marge(cartoDebut(r),cartoFin(r)));
-  return 'M'+lisse(dehors)+'L'+lisse(dedans)+'L'+marge(cartoFin(1),cartoDebut(1)).join(' ')+'Z';}
+  const dehors=[],dedans=[];for(let r=1;r<=44;r++)dehors.push(r>10?marge(cartoFin(r),cartoDebut(r)):marge(cartoDebut(r),cartoFin(r)));for(let r=44;r>=27;r--)dedans.push(marge(cartoDebut(r),cartoFin(r)));
+  const coin=marge(cartoFin(1),cartoDebut(1)),angle=[dedans[17][0]+4,coin[1]];   // du rang 27, droit jusqu'à la ligne du rang 1
+  return 'M'+lisse(dehors)+'L'+lisse(dedans)+'L'+angle.join(' ')+'L'+coin.join(' ')+'Z';}
 function cartoPosition(r,p,n){const a=cartoDebut(r),b=cartoFin(r),N=Math.max(n,CARTO_PLAN[r]||n,2);const t=Math.min(1,Math.max(0,(p-1)/(N-1)));return cartoLerp(a,b,r>10?1-t:t);}
 const CARTO_SIGT={malade:['🍂','Malade'],jeune:['🌱','Jeune plant'],remplacer:['⚠️','À remplacer']};
 function cartoSignaux(){try{return JSON.parse(localStorage.getItem('cartoSignal')||'{}');}catch(e){return {};}}
