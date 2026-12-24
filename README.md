@@ -10,3 +10,11 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - `scanner.js` : bouton, résultats et enchaînement des photos. N'écrit rien au registre.
 - `direct.js` : caméra en direct. Sans ce fichier, le scanner ouvre l'appareil photo.
 - `lecture/` : modèles de lecture, gardés dans le téléphone après la première utilisation (voir `lecture/LISEZ-MOI.md`).
+
+### Scanner dans Intervention (`pose.js`)
+
+- Renouvellement et Observation : l'étiquette scannée, ou lue sur la photo de l'intervention, remplit le cep. Si plusieurs ceps portent ce nom, l'appli demande lequel.
+- Déplacement : l'étiquette donne l'ancien cep, le nouveau reste dicté.
+- Nouveau compagnon : rien ne change, le cep est dicté.
+- Un numéro dicté passe toujours devant le scan. Rien n'est enregistré avant « Enregistrer ».
+- Sans réseau, la dernière lecture du registre gardée dans le téléphone sert à retrouver le cep (effacée à la déconnexion).
