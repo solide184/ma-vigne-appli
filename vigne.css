@@ -91,6 +91,13 @@ button.mvAnnuler{width:100%;margin-top:6px}
 .mvReimp button.mvConfirme{background:#590b1e;color:#fff;border-color:#590b1e}
 .mvAFaire{background:#590b1e}
 
+/* Étiquettes imprimées : photo et plateaux sur la même page. « Enregistrer » n'apparaît qu'avec une photo. */
+#form.mvImp label.etape{display:block}
+#form.mvImp #preview{margin-top:10px}
+#form.mvImp:not(:has(#preview[style*="block"],#multiCrops>*)) #send{display:none}
+#form.mvImp:has(#next:not([hidden])) :is(#photoBtn,#send,#cropTools){display:none!important}
+#panel>#plateaux>.etape{margin-top:18px;border-top:1px solid #e6d3ad;padding-top:14px}
+
 /* Intervention : observation à part, déplacement de cep */
 #obsBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:0 0 12px;padding:4px 12px;min-height:58px;border:1.5px dashed var(--gold);border-radius:18px;background:#fffdfa;color:var(--deep);font-size:16px;font-weight:700}
 #obsBtn img{width:52px}
