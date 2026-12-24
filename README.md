@@ -9,8 +9,7 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - `lecture.js` : lit les étiquettes d'une photo (`lirePhoto`) ou d'une image de caméra (`lireVite`) et les rattache au registre (`rattacher`). Tourne en arrière-plan.
 - `scanner.js` : bouton, résultats et enchaînement des photos. N'écrit rien au registre.
 - `direct.js` : caméra en direct. Sans ce fichier, le scanner ouvre l'appareil photo.
-- `tour.js` : tour du parc. Coche les étiquettes vues rang par rang, garde une photo de chacune, montre celles qui manquent.
-  Tout est gardé dans le téléphone, puis envoyé au serveur (`enregistrerTour`) quand la caméra est fermée. Sans ce fichier, le bouton disparaît.
+- `tour.js` : tour du parc, écran retiré le 24/12 et gardé de côté. Le fichier envoie encore les photos d'un tour déjà commencé (`enregistrerTour`).
 - `lecture/` : modèles de lecture, gardés dans le téléphone après la première utilisation (voir `lecture/LISEZ-MOI.md`).
 
 ## Nouveaux compagnons (écran Intervention)

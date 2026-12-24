@@ -1,5 +1,5 @@
 // =====================================================================
-// Ma Vigne — tour du parc (écran « Rechercher », sous le scanner).
+// Ma Vigne — tour du parc. ÉCRAN RETIRÉ, code gardé de côté (voir installer, en bas).
 // On longe un rang, caméra ouverte : chaque étiquette lue est cochée et photographiée.
 // À la fin, l'appli montre les étiquettes attendues qui n'ont pas été vues.
 // Tout est gardé dans le téléphone (IndexedDB), donc ça marche sans réseau. Les photos partent
@@ -261,7 +261,9 @@
     page.remove(); page = null; document.documentElement.classList.remove('mvDirectOuvert'); dessiner();
   }
 
-  function installer() {
+  // Écran retiré de Rechercher le 24/12 à la demande de Renaud, code gardé de côté. Il ne reste que l'envoi
+  // des photos d'un tour déjà commencé. Pour remettre l'écran : rappeler ajouterEcran() dans installer().
+  function ajouterEcran() {
     const carto = window.ouvrirCarto, ouvrirAvant = window.ouvrir, accueilAvant = window.accueil;
     window.ouvrirCarto = function () {
       const r = carto.apply(this, arguments), g = document.querySelector('#mvScan .mvScanGal');
@@ -270,9 +272,11 @@
     };
     window.ouvrir = function () { fermer(); return ouvrirAvant.apply(this, arguments); };
     window.accueil = function () { fermer(); return accueilAvant.apply(this, arguments); };
+  }
+  function installer() {
     window.addEventListener('online', envoyer);
     setTimeout(() => charger().then(envoyer).catch(() => {}), 6000);   // reste du dernier tour
     setInterval(envoyer, 60000);
   }
-  window.mvTour = { installer };
+  window.mvTour = { installer, ajouterEcran };
 })();
