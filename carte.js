@@ -72,21 +72,26 @@
     }
     return p[0].join(' ') + d;
   }
-  // L'escalier du plan de 2004 n'existe plus : sur la carte, les rangs 6 à 10 vont jusqu'au rang 11
-  // et la vigne est d'un seul tenant, avec du gravier autour de la Tour. (La Cartographie, elle, ne change pas.)
-  const GRAVIER = { x: 1190, y: 566, r: 134 }, JONCTION = { 6: 1058, 7: 1098, 8: 1128, 9: 1116, 10: 1102 };
-  const boutRang = r => JONCTION[r] ? [JONCTION[r], cartoFin(r)[1]] : cartoFin(r);
+  // L'escalier du plan de 2004 n'existe plus : sur la carte, les rangs 1 à 10 tournent autour de la Tour jusqu'au
+  // rang 11, dans la continuité de l'éventail, avec du gravier autour d'elle. (La Cartographie, elle, ne change pas.)
+  const GRAVIER = { x: 1190, y: 566, r: 134 };
+  function tourner(r, a, b) {   // point du rang r, entre le rang 1 (a) et le rang 11 (b), en tournant autour de la Tour
+    const { x, y } = GRAVIER, polaire = p => [Math.hypot(p[0] - x, p[1] - y), (Math.atan2(p[1] - y, p[0] - x) + 2 * Math.PI) % (2 * Math.PI)];
+    const [d, angle] = cartoLerp(polaire(a), polaire(b), (r - 1) / 10);
+    return [x + d * Math.cos(angle), y + d * Math.sin(angle)];
+  }
+  const dehors = r => r > 10 ? cartoFin(r) : tourner(r, cartoDebut(1), cartoFin(11));    // bout côté extérieur de la vigne
+  const dedans = r => r > 10 ? cartoDebut(r) : tourner(r, cartoFin(1), cartoDebut(11));  // bout côté Tour
   function placeSurPlan(r, p, n) {
-    const q = cartoPosition(r, p, n); if (!JONCTION[r]) return q;
-    const a = cartoDebut(r)[0]; return [a + (q[0] - a) * (JONCTION[r] - a) / (cartoFin(r)[0] - a), q[1]];
+    const q = cartoPosition(r, p, n); if (r > 10) return q;
+    const a = cartoDebut(r)[0]; return cartoLerp(dehors(r), dedans(r), (q[0] - a) / (cartoFin(r)[0] - a));
   }
   function terrain(g) {
     const marge = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]); return [p[0] + (p[0] - q[0]) / l * 12, p[1] + (p[1] - q[1]) / l * 12]; };
-    const ouest = [], bas = [], est = [];
-    for (let r = 1; r <= 10; r++) ouest.push(marge(cartoDebut(r), boutRang(r)));
-    for (let r = 11; r <= 44; r++) bas.push(marge(cartoFin(r), cartoDebut(r)));
+    const tour = [], est = [];
+    for (let r = 1; r <= 44; r++) tour.push(marge(dehors(r), dedans(r)));
     for (let r = 44; r >= 26; r--) est.push(marge(cartoDebut(r), cartoFin(r)));
-    const c = new Path2D('M' + lisse(ouest) + 'L' + lisse(bas) + 'L' + lisse(est) + 'L' + marge(boutRang(1), cartoDebut(1)).join(' ') + 'Z');
+    const c = new Path2D('M' + lisse(tour) + 'L' + lisse(est) + 'L' + marge(dedans(1), dehors(1)).join(' ') + 'Z');
     g.lineJoin = 'round';
     avecOmbre(g, 9, 22, 'rgba(90,58,16,.28)', () => { g.strokeStyle = '#e2d3aa'; g.lineWidth = 34; g.stroke(c); });
     g.strokeStyle = '#efe4c6'; g.lineWidth = 22; g.stroke(c);
@@ -128,10 +133,10 @@
     const places = n => l.rangs[n].map(p => placeSurPlan(n, p, l.rangs[n].length));
     for (const n of Object.keys(l.rangs).map(Number)) {
       if (n === l.rang) continue;
-      trait(g, cartoDebut(n), boutRang(n), 'rgba(140,154,98,.55)', 7);
+      trait(g, dehors(n), dedans(n), 'rgba(140,154,98,.55)', 7);
       for (const q of places(n)) rond(g, q[0], q[1], 6.6, '#6f8046');
     }
-    const a = cartoDebut(l.rang), b = boutRang(l.rang);
+    const a = dehors(l.rang), b = dedans(l.rang);
     trait(g, a, b, '#fffaf0', 26); trait(g, a, b, '#8d1030', 13);
     for (const q of places(l.rang)) rond(g, q[0], q[1], 4, '#f3dcae');
     gravier(g); dessinerTour(g, tour);
