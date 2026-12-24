@@ -172,6 +172,10 @@ button.mvDep{font-size:15px;padding:10px}
 .mvPoseCep small{font-size:14px}
 .mvPoseCep .mvPoseLien{width:auto;flex:none}
 
-/* Rapport : refaire une carte déjà envoyée */
+/* Rapport : refaire la carte d'un cep déjà posé */
 .mvRefaire{width:100%;margin:8px 0;border:1.5px solid var(--gold);border-radius:14px;background:linear-gradient(140deg,#fffaf1,#f5eddf);color:var(--deep);font-weight:800;font-size:17px;padding:12px}
 .mvRefaire:disabled{opacity:.75}
+.mvRefaireZone{margin:12px 0 18px;padding:12px;border:1.5px solid var(--gold);border-radius:14px;background:#fffaf1}
+.mvRefaireZone>strong{display:block;color:var(--deep);font-size:17px}
+.mvRefaireZone>input,.mvRefaireZone>select{width:100%;box-sizing:border-box;margin:8px 0 0;min-height:48px;font-size:17px}
+.mvCarteImg{display:block;width:100%;border-radius:10px;box-shadow:0 2px 10px #0003}

@@ -269,7 +269,7 @@
       } catch (e) { console.warn('cartes', e); }
       return rapportOrig.apply(self, args);
     };
-    if (admin) window.mvBoutonRefaire = boutonRefaire;
+    if (admin) window.mvListeRefaire = listeRefaire;
     const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
     window.ouvrir = function (m) {
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
@@ -359,28 +359,77 @@
     return c;
   }
 
-  // ---------------------------------------------------------------- Rapport : refaire une carte déjà envoyée
-  // Même photo, même nom, même cep, avec le plan. Rien n'est écrit : la carte reste « envoyée » et l'ancienne reste dans le Drive.
-  function boutonRefaire(boite, x, img, demande) {
-    const id = idDe(demande && demande.photoTerrain);
-    const place = mvPlaceCep(x.cep, inventory);
-    if (!id || !place) return;
-    const b = el('button', x.refaite ? '✓ Carte refaite avec le plan' : '🔄 Refaire la carte avec le plan', 'mvRefaire');
-    b.disabled = !!x.refaite;
-    b.onclick = async () => {
-      b.disabled = true; b.textContent = 'Carte en préparation…';
-      try {
-        const photo = await photoImage(id), v = FOC()[id];
-        const focus = v ? { x: v[0], y: v[1] } : (window.mvTrouverEtiquette && mvTrouverEtiquette(photo)) || { x: 0.5, y: 0.22 };
-        const carte = await mvDessinerCarte({ cep: x.cep, nom: x.nom, photo, focus, place });
-        x.image = carte.jpeg; x.refaite = true;
-        img.addEventListener('load', () => preparerJpg(x, img, document.createElement('a')), { once: true });
-        img.src = carte.jpeg;
-        b.textContent = '✓ Carte refaite avec le plan';
-        reportStatus('Carte refaite. Touche « Partager cette carte » pour la renvoyer.');
-      } catch (e) { b.disabled = false; b.textContent = '🔄 Refaire la carte avec le plan'; reportStatus('Carte non refaite : ' + e.message); }
+  // ---------------------------------------------------------------- Rapport : refaire la carte d'un cep déjà posé
+  // Dans « Déjà envoyées », à part des nouveaux compagnons. Avec la dernière photo du cep, ou une nouvelle.
+  // Rien n'est enregistré : ni le registre, ni le Drive, ni les cartes à envoyer ne changent.
+  function listeRefaire(boite, demandes) {
+    const zone = el('div', null, 'mvRefaireZone'), suite = el('div');
+    const cherche = el('input'); cherche.type = 'search'; cherche.placeholder = 'Nom ou numéro du cep'; cherche.setAttribute('aria-label', 'Chercher un cep déjà posé');
+    const choix = el('select'); choix.setAttribute('aria-label', 'Cep déjà posé');
+    zone.append(el('strong', 'Refaire la carte d’un cep déjà posé'), cherche, choix, suite);
+    boite.append(zone);
+    let ceps = [];
+    const remplir = () => {
+      const q = normaliser(cherche.value), vus = ceps.filter(f => !q || (/^\d+$/.test(q) ? f.cep.startsWith(q) : normaliser(f.nom).includes(q)));
+      choix.replaceChildren(new Option(vus.length ? 'Choisis un cep (' + vus.length + ')' : 'Aucun cep trouvé', ''), ...vus.map(f => new Option(f.cep + ' — ' + f.nom, f.cep)));
+      if (q && vus.length === 1) choix.value = vus[0].cep;
+      montrer();
     };
-    img.after(b);
+    let affiche = '';
+    const montrer = () => {
+      if (choix.value === affiche) return;
+      affiche = choix.value; suite.replaceChildren();
+      const f = ceps.find(x => x.cep === affiche); if (f) choixPhoto(suite, f);
+    };
+    cherche.oninput = remplir; choix.onchange = montrer;
+    choix.append(new Option('Chargement…', ''));
+    lecture('inventaire').catch(() => inventory).then(inv => {
+      inv = Array.isArray(inv) && inv.length ? inv : inventory;
+      ceps = fusionner(inv, demandes || []).filter(f => f.inv).map(f => {
+        const s = cartoStatut(f);
+        return { cep: f.cep, nom: (s.v.titre || '').trim(), pose: s.k === 'occupe', photo: cartoPhotoCep(f), place: mvPlaceCep(f.cep, inv) };
+      }).filter(f => f.pose && f.nom && f.place).sort((a, b) => a.cep.localeCompare(b.cep));
+      remplir();
+    }).catch(e => { choix.replaceChildren(new Option('Liste indisponible', '')); console.warn('refaire', e); });
+  }
+  function choixPhoto(boite, f) {
+    const etat = el('p', f.photo ? '' : 'Pas encore de photo pour ce cep : prends-en une pour faire sa carte.', 'muted');
+    const rendu = el('div'), entree = el('input'); entree.type = 'file'; entree.accept = 'image/*'; entree.hidden = true;
+    const boutons = [];
+    const bouton = (texte, clic) => { const b = el('button', texte, 'mvRefaire'); b.type = 'button'; b.onclick = clic; boutons.push(b); return b; };
+    const faire = async (charger, vise) => {
+      boutons.forEach(b => { b.disabled = true; }); etat.textContent = 'Carte en préparation…'; rendu.replaceChildren();
+      try {
+        const photo = await charger();
+        const focus = vise ? { x: vise[0], y: vise[1] } : (window.mvTrouverEtiquette && mvTrouverEtiquette(photo)) || { x: 0.5, y: 0.22 };
+        const carte = await mvDessinerCarte({ cep: f.cep, nom: f.nom, photo, focus, place: f.place });
+        if (!boite.contains(rendu)) return;   // un autre cep a été choisi entre-temps
+        await montrerCarte(rendu, f, carte.jpeg); etat.textContent = '';
+      } catch (e) { etat.textContent = 'Carte non faite : ' + e.message; }
+      boutons.forEach(b => { b.disabled = false; });
+    };
+    if (f.photo) boite.append(bouton('🔄 Refaire avec la dernière photo', () => faire(() => photoImage(f.photo), FOC()[f.photo])));
+    boite.append(bouton(f.photo ? '📷 Refaire avec une nouvelle photo' : '📷 Prendre ou choisir une photo', () => entree.click()), entree, etat, rendu);
+    entree.onchange = () => {
+      const fichier = entree.files[0]; entree.value = ''; if (!fichier) return;
+      const url = URL.createObjectURL(fichier);
+      faire(() => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Photo illisible')); i.src = url; }), null)
+        .finally(() => URL.revokeObjectURL(url));
+    };
+  }
+  async function montrerCarte(boite, f, jpeg) {
+    const blob = await (await fetch(jpeg)).blob();
+    const fichier = new File([blob], f.cep + '_' + f.nom.replace(/[^\p{L}\p{N}-]+/gu, '_') + '.jpg', { type: 'image/jpeg' });
+    const img = el('img', null, 'mvCarteImg'); img.alt = 'Carte ' + f.cep + ' — ' + f.nom; img.src = jpeg;
+    const p = el('button', '📤 Partager cette carte', 'mvRefaire'); p.type = 'button';
+    p.onclick = async () => {
+      const files = [fichier];
+      if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
+        try { await navigator.share({ files, title: f.nom + ' — ' + f.cep }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+      const a = el('a'); a.href = jpeg; a.download = fichier.name; a.click();
+    };
+    boite.replaceChildren(img, p);
   }
 
   // ---------------------------------------------------------------- écran Actualiser

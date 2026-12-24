@@ -23,5 +23,5 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 
 - À l'actualisation, la carte d'un nouveau compagnon montre la photo et le plan de la vigne : la Tour, le rang et une plaque avec le numéro sur le cep (`mvPlaceCep`). Un déplacement garde la carte simple.
 - Si le cep n'est pas au registre ou si le plan ne se charge pas, l'appli dessine la carte simple.
-- Rapport, « Déjà envoyées » : « Refaire la carte avec le plan » redessine la carte avec la photo d'origine. Rien n'est écrit au registre ni dans le Drive : il faut la partager avant de fermer l'appli.
+- Rapport, « Déjà envoyées » : une liste permet de choisir un cep déjà posé et de refaire sa carte, avec sa dernière photo ou une nouvelle. Rien n'est écrit au registre ni dans le Drive, la nouvelle photo non plus : il faut partager la carte avant de fermer l'appli.
 - Police `carte/caslon-italique.woff2` : Libre Caslon Text, licence SIL OFL 1.1.
