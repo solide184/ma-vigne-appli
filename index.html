@@ -435,19 +435,21 @@ function cartoLerp(a,b,t){return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];}
 function cartoPoly(pts,t){/* point à la fraction t le long d'une polyligne */let L=0;const seg=[];for(let i=1;i<pts.length;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);seg.push(d);L+=d;}let r=t*L;for(let i=0;i<seg.length;i++){if(r<=seg[i]||i===seg.length-1)return cartoLerp(pts[i],pts[i+1],Math.min(1,r/seg[i]));r-=seg[i];}return pts[pts.length-1];}
 /* Géométrie relevée sur le plan topographique de mai 2004. L'escalier entre les rangs 10 et 11 n'existe plus :
    les rangs 1 à 10 tournent autour de la Tour, dans la continuité de l'éventail. Sert aussi à la carte du compagnon (carte.js). */
-const CARTO_TOUR={x:1190,y:566,r:134};
-function cartoTourner(r,a,b){const {x,y}=CARTO_TOUR,polaire=p=>[Math.hypot(p[0]-x,p[1]-y),(Math.atan2(p[1]-y,p[0]-x)+2*Math.PI)%(2*Math.PI)];const [d,g]=cartoLerp(polaire(a),polaire(b),(r-1)/10);return [x+d*Math.cos(g),y+d*Math.sin(g)];}
+/* Allée de gravier (rayon r) et pied des rangs 1 à 26 (rayon rangs). La Tour est vue de face, son pied est à y = 594 :
+   le centre est plus haut pour que la bande ait la même largeur (89) à gauche, à droite et devant elle. */
+const CARTO_TOUR={x:1190,y:536,r:147,rangs:164};
+function cartoTourner(r,a,b){const x=1190,y=566,polaire=p=>[Math.hypot(p[0]-x,p[1]-y),(Math.atan2(p[1]-y,p[0]-x)+2*Math.PI)%(2*Math.PI)];const [d,g]=cartoLerp(polaire(a),polaire(b),(r-1)/10);return [x+d*Math.cos(g),y+d*Math.sin(g)];}
 const CARTO_FIN={11:[1110,876],12:[1146,889],13:[1186,903],14:[1231,915],15:[1279,927],16:[1330,935],17:[1380,941],18:[1424,944],19:[1468,945],20:[1516,945],21:[1566,944],22:[1626,940],23:[1690,928],24:[1745,906],25:[1790,881],26:[1830,851],27:[1865,817],28:[1891,785],29:[1915,750],30:[1935,712],31:[1953,674],32:[1966,635],33:[1980,597],34:[1994,560],35:[2008,524],36:[2019,489],37:[2029,456],38:[2036,422],39:[2041,386],40:[2046,347],41:[2051,313],42:[2056,283],43:[2061,255],44:[2066,226]};
 const CARTO_PLAN={1:6,2:6,3:6,4:6,5:6,6:6,7:6,8:6,9:6,10:4,11:4,12:8,13:8,14:9,15:10,16:11,17:11,18:13,19:14,20:15,21:16,22:18,23:19,24:19,25:19,26:21,27:22,28:23,29:24,30:23,31:24,32:24,33:24,34:23,35:23,36:22,37:22,38:21,39:20,40:18,41:17,42:16,43:15,44:15};
+/* Pied du rang sur l'arc, côté Tour : les rangs 1 à 11 puis 11 à 26 y sont répartis de façon régulière à l'œil (angles en degrés, 90 = vers le bas) */
+function cartoPied(r){const {x,y,rangs}=CARTO_TOUR,t=(r-11)/15,a=(r<=11?197-(r-1)*10:97-112*t*(.85+.15*t))*Math.PI/180;return [x+rangs*Math.cos(a),y+rangs*Math.sin(a)];}
 function cartoDebut(r){
   if(r<=10)return cartoTourner(r,[838,488],CARTO_FIN[11]);
-  if(r<=17)return cartoLerp([1172,712],[1290,661],(r-11)/6);
-  if(r<=21)return cartoLerp([1290,661],[1331,590],(r-17)/4);
-  if(r<=26)return cartoLerp([1331,590],[1337,472],(r-21)/5);
+  if(r<=26)return cartoPied(r);
   if(r<=43)return cartoLerp([1322,446],[1614,216],(r-27)/16);
   return [1660,202];
 }
-function cartoFin(r){return r<=10?cartoTourner(r,[1012,488],[1172,712]):CARTO_FIN[r];}
+function cartoFin(r){return r<=10?cartoPied(r):CARTO_FIN[r];}
 /* Contour de la vigne, d'un seul tenant, calculé depuis les bouts des rangs */
 function cartoContour(){
   const marge=(p,q)=>{const l=Math.hypot(p[0]-q[0],p[1]-q[1]);return [p[0]+(p[0]-q[0])/l*12,p[1]+(p[1]-q[1])/l*12];};

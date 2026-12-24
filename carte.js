@@ -82,20 +82,9 @@
     for (let i = 0; i < 5200; i++) { g.fillStyle = h() < .55 ? 'rgba(126,96,50,.16)' : 'rgba(255,250,232,.42)'; g.fillRect(800 + h() * 1290, 170 + h() * 840, 2 + h() * 4, 1.5 + h() * 2.5); }
     g.restore();
   }
-  // L'allée de gravier qui fait le tour de la Tour : elle va jusqu'au pied des rangs,
-  // et s'arrête tout droit dans le prolongement du rang 1.
-  function allee() {
-    const { x, y, r } = CARTO_TOUR, pts = [];
-    for (let n = 1; n <= 26; n++) { const p = dedans(n); pts.push([Math.atan2(p[1] - y, p[0] - x), Math.min(176, Math.hypot(p[0] - x, p[1] - y) - 17)]); }
-    for (const [a, d] of [[-2.9, 185], [-2.6, 185], [-2.1, 160], [-1.6, r], [-1.1, r]]) pts.push([a, d]);
-    const c = pts.map(p => [(p[0] + 2 * Math.PI) % (2 * Math.PI), p[1]]).sort((a, b) => a[0] - b[0]);
-    const bord = Array.from({ length: 72 }, (_, i) => {   // rayon lissé tous les 5 degrés
-      const a = i * Math.PI / 36; let s = 0, t = 0;
-      for (const [b, d] of c) { const e = Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI), q = Math.exp(-e * e / .03); s += q * d; t += q; }
-      const d = s / t; return [x + d * Math.cos(a), y + d * Math.sin(a)];
-    });
-    return new Path2D('M' + bord.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L') + 'Z');
-  }
+  // L'allée de gravier : un arc de cercle autour de la Tour, à la même distance d'elle d'un côté à l'autre,
+  // arrêté tout droit dans le prolongement du rang 1 (contour).
+  function allee() { const { x, y, r } = CARTO_TOUR, c = new Path2D(); c.arc(x, y, r, 0, 7); return c; }
   function gravier(g) {
     const { x, y } = CARTO_TOUR, c = allee();
     const h = hasard(), teintes = ['#d0c5b0', '#efe8d9', '#c0b49c', '#ddd3c0', '#b8ab93'];
