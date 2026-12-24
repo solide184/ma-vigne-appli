@@ -197,21 +197,24 @@
     g.drawImage(o.photo, r.x, r.y, r.w, r.h, PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
     g.textBaseline = 'alphabetic';
     dessinerPlan(g, o.place, o.cep, plan.tour);
-    // Le numéro du cep expliqué : le rang et son nom, puis la place du cep, le long d'un filet doré.
-    const x = 506, bordeaux = '#6e1028', ocre = '#94692b', rangEtNom = o.place.nomRang ? '« ' + o.place.nomRang + ' »' : '';
-    trait(g, [474, 988], [474, 1226], '#c9a768', 5);
-    g.font = '40px CaslonItalique'; g.fillStyle = ocre; g.fillText('Votre cep dans la vigne', x, 1014);
-    const bloc = (y, numero, n, mot, dessous) => {
-      const p = new Path2D(); p.roundRect(x, y, 112, 84, 12); g.fillStyle = '#7a0c28'; g.fill(p);
-      const f = new Path2D(); f.roundRect(x + 6, y + 6, 100, 72, 8); g.strokeStyle = '#d9b777'; g.lineWidth = 2; g.stroke(f);
-      g.textAlign = 'center'; g.font = '900 58px Lato900'; g.fillStyle = '#fff8ec'; g.fillText(numero, x + 56, y + 62); g.textAlign = 'left';
-      let cx = x + 132; const ligne = y + (dessous ? 36 : 56); g.fillStyle = bordeaux;
-      for (const [t, corps, haut] of [[n, 38, 0], [n === 1 ? 'er' : 'e', 23, 12], [' ' + mot, 38, 0]]) { g.font = '900 ' + corps + 'px Lato900'; g.fillText(t, cx, ligne - haut); cx += g.measureText(t).width; }
-      let c = 36; do { g.font = c + 'px CaslonItalique'; } while (g.measureText(dessous).width > 446 && --c > 20);
-      g.fillStyle = ocre; g.fillText(dessous, x + 132, y + 74);
+    // Le numéro du cep expliqué, centré sous le plan : le rang à gauche, la place du cep à droite.
+    const milieu = 776, ecart = 152, bordeaux = '#6e1028', ocre = '#94692b', rang = o.place.rang, pos = o.place.pos;
+    const nomRang = o.place.nomRang ? '« ' + o.place.nomRang + ' »' : 'de la vigne';
+    const deux = n => String(n).padStart(2, '0');
+    const centre = (t, x, y, police, couleur) => { g.font = police; g.fillStyle = couleur; g.textAlign = 'center'; g.fillText(t, x, y); g.textAlign = 'left'; };
+    const italique = (t, x, y, corps, large) => { let c = corps; do { g.font = c + 'px CaslonItalique'; } while (g.measureText(t).width > large && --c > 20); centre(t, x, y, g.font, ocre); };
+    const ordinal = (n, mot, x, y, corps) => {
+      const p = [[String(n), corps, 0], [n === 1 ? 'er' : 'e', corps * .6, corps * .32], [' ' + mot, corps, 0]], police = c => '900 ' + c + 'px Lato900';
+      let l = 0; for (const [t, k] of p) { g.font = police(k); l += g.measureText(t).width; }
+      let cx = x - l / 2; g.fillStyle = bordeaux; for (const [t, k, h] of p) { g.font = police(k); g.fillText(t, cx, y - h); cx += g.measureText(t).width; }
     };
-    bloc(1036, String(o.place.rang), o.place.rang, 'rang', rangEtNom);
-    bloc(1136, String(o.place.pos).padStart(2, '0'), o.place.pos, 'cep', 'du rang');
+    const cadre = (x, y, l, h, r) => { const p = new Path2D(); p.roundRect(x, y, l, h, r); g.fillStyle = '#7a0c28'; g.fill(p); const f = new Path2D(); f.roundRect(x + 8, y + 8, l - 16, h - 16, r - 5); g.strokeStyle = '#d9b777'; g.lineWidth = 2.5; g.stroke(f); };
+    const titre = y => { const t = 'Votre cep dans la vigne'; italique(t, milieu, y, 44, 520); const d = g.measureText(t).width / 2 + 22; for (const s of [-1, 1]) trait(g, [milieu + s * d, y - 13], [milieu + s * 312, y - 13], '#c9a768', 3); };
+    titre(992);
+    for (const [x, n] of [[milieu - ecart, rang], [milieu + ecart, pos]]) { cadre(x - 85, 1026, 170, 118, 14); centre(deux(n), x, 1112, '900 84px Lato900', '#fff8ec'); }
+    ordinal(rang, 'rang', milieu - ecart, 1190, 42); ordinal(pos, 'cep', milieu + ecart, 1190, 42);
+    italique(nomRang, milieu - ecart, 1231, 38, 272); italique('du rang', milieu + ecart, 1231, 38, 272);
+    trait(g, [milieu, 1040], [milieu, 1226], '#c9a768', 3);
     g.drawImage(plan.bas, 0, 1170);
   }
   async function mvDessinerCarte(o) {   // o = { cep, nom, photo (Image/Bitmap), focus:{x,y}, place (mvPlaceCep) : avec le plan }
