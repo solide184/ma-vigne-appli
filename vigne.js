@@ -336,7 +336,7 @@
     const id = idDe(demande && demande.photoTerrain);
     const place = mvPlaceCep(x.cep, inventory);
     if (!id || !place) return;
-    const b = el('button', x.refaite ? '✓ Carte refaite avec le plan' : '🍇 Refaire la carte avec le plan', 'mvRefaire');
+    const b = el('button', x.refaite ? '✓ Carte refaite avec le plan' : '🔄 Refaire la carte avec le plan', 'mvRefaire');
     b.disabled = !!x.refaite;
     b.onclick = async () => {
       b.disabled = true; b.textContent = 'Carte en préparation…';
@@ -349,7 +349,7 @@
         img.src = carte.jpeg;
         b.textContent = '✓ Carte refaite avec le plan';
         reportStatus('Carte refaite. Touche « Partager cette carte » pour la renvoyer.');
-      } catch (e) { b.disabled = false; b.textContent = '🍇 Refaire la carte avec le plan'; reportStatus('Carte non refaite : ' + e.message); }
+      } catch (e) { b.disabled = false; b.textContent = '🔄 Refaire la carte avec le plan'; reportStatus('Carte non refaite : ' + e.message); }
     };
     img.after(b);
   }

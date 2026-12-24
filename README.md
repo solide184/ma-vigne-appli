@@ -21,7 +21,7 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 
 ## Carte d'un nouveau compagnon (`carte.js`)
 
-- À l'actualisation, la carte d'un nouveau compagnon montre la photo et le plan de la vigne : la Tour, le rang et une grappe sur le cep (`mvPlaceCep`). Un déplacement garde la carte simple.
+- À l'actualisation, la carte d'un nouveau compagnon montre la photo et le plan de la vigne : la Tour, le rang et une plaque avec le numéro sur le cep (`mvPlaceCep`). Un déplacement garde la carte simple.
 - Si le cep n'est pas au registre ou si le plan ne se charge pas, l'appli dessine la carte simple.
 - Rapport, « Déjà envoyées » : « Refaire la carte avec le plan » redessine la carte avec la photo d'origine. Rien n'est écrit au registre ni dans le Drive : il faut la partager avant de fermer l'appli.
 - Police `carte/caslon-italique.woff2` : Libre Caslon Text, licence SIL OFL 1.1.
