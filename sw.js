@@ -1,6 +1,6 @@
 // Ma Vigne — garde l'écran de l'appli en cache pour l'ouvrir vite (aucune donnée en cache ici :
 // les données passent par l'API, jamais par ce cache).
-const VERSION = 'mv-33';
+const VERSION = 'mv-34';
 // Lecture des étiquettes (scanner) : ~28 Mo, téléchargés à la première utilisation puis gardés dans le téléphone.
 // Changer ce nom seulement si les fichiers du dossier lecture/ changent.
 const LECTURE = 'mv-lecture-1';

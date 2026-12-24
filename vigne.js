@@ -105,15 +105,25 @@
     $('mvBouton').replaceChildren();
     google.accounts.id.renderButton($('mvBouton'), { theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', locale: 'fr', width: 280 });
   }
-  function oublier() { ['mv_donnees', 'mv_donnees_v', 'mv_demandes', 'mv_inventaire', 'mv_rangs_vue'].forEach(LS.del); }
+  function oublier() { ['mv_donnees', 'mv_donnees_v', 'mv_demandes', 'mv_inventaire', 'mv_rangs_vue', 'mv_rangs_pris', 'cartoSignal', 'journalErreurs'].forEach(LS.del); }
+  // Noms gardés dans les bases du téléphone. Les saisies pas encore envoyées restent toujours.
+  async function oublierNoms(garder) {
+    try { for (const x of await lireTransfert()) if (!garder(x)) await new Promise((ok, no) => { ouvrirDbTransfert().then(db => { const t = db.transaction('journal', 'readwrite'); t.objectStore('journal').delete(x.id); t.oncomplete = ok; t.onerror = no; }, no); }); } catch (e) {}
+    try { if (window.mvTour && mvTour.oublier) await mvTour.oublier(); } catch (e) {}
+  }
+  const aAnnoncer = x => !!(x.retraitConfirme && !x.transmis);   // retrait pas encore envoyé au contact
   function deconnecte(message) {
     session = ''; moi = null; LS.del('mv_session'); LS.del('mv_moi');
     oublier();   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
     if (!demarre) connexion(message);
-    else { LS.set('mv_message', message || ''); location.reload(); }
+    else { LS.set('mv_message', message || ''); oublierNoms(aAnnoncer).finally(() => location.reload()); }
   }
   async function seDeconnecter() {
+    let reste = [];
+    try { reste = (await lireTransfert()).filter(aAnnoncer); } catch (e) {}
+    if (reste.length && !confirm((reste.length > 1 ? reste.length + ' suppressions ne sont' : 'Une suppression n’est') + ' pas encore annoncée' + (reste.length > 1 ? 's' : '') + ' dans Rapport. Te déconnecter l’efface de ce téléphone (le registre ne change pas). Continuer ?')) return;
     try { await api('deconnexion'); } catch (e) {}
+    await oublierNoms(() => false);
     oublier();
     deconnecte('Tu es déconnecté.');
   }
@@ -286,6 +296,7 @@
     window.accueil = function () { const r = accueilOrig.apply(this, arguments); compter(); return r; };
     if (!admin) window.cartoSignaler = function () { const m = $('message'); if (m) m.textContent = 'Accès en lecture seule.'; };
     compter();
+    if (admin) { setTimeout(terminerLot, 4000); window.addEventListener('online', () => terminerLot()); }
   }
   // Étiquettes imprimées : la photo et les plateaux sur la même page (avant, la photo était dans un sous-écran).
   // C'est l'écran « Fabrication » d'origine, avec la liste des plateaux dessous.
@@ -440,9 +451,10 @@
   async function ecranActualiser(box) {
     box.append(el('p', 'Chargement des saisies…', 'muted'));
     let dernier = null;
-    try { [liste, dernier] = await Promise.all([api('aTraiter'), api('dernierLot')]); }
+    try { [liste, dernier] = await Promise.all([api('aTraiter'), api('dernierLot')]); avecAccords(liste); }
     catch (e) { box.replaceChildren(el('p', 'Impossible de charger : ' + e.message, 'mvErreur')); return; }
     afficherActualiser(box, dernier);
+    terminerLot(dernier);
   }
   function afficherActualiser(box, dernier) {
     box.replaceChildren();
@@ -474,6 +486,27 @@
     go.onclick = () => lancerActualisation(box);
     barre.append(go); box.append(barre);
   }
+  // Cep déjà occupé : l'administrateur peut dire que l'ancien parrain n'y est plus. Son accord vaut pour ce cep et ce nom.
+  const accords = {};
+  function avecAccords(l) {
+    l.forEach(it => { if (it.occupant && it.statut !== 'pret' && accords[it.token] === it.cep + '|' + it.occupant) { it.statut = 'pret'; it.remplace = it.occupant; } });
+    return l;
+  }
+  // Une coupure a arrêté la fin d'une actualisation : le serveur sait la terminer (cartes, statistiques).
+  let finEnCours = false;
+  async function terminerLot(dernier) {
+    if (finEnCours || enCours || !(moi && moi.role === 'admin')) return false;
+    finEnCours = true;
+    try {
+      const d = dernier || await api('dernierLot');
+      if (!d || !d.aFinir) return false;
+      await api('finaliserLot', [d.aFinir, []], { delai: 120000 });
+      await rechargerDonnees();
+      note('✓ La dernière actualisation avait été coupée : ses cartes et ses statistiques sont maintenant à jour.');
+      return true;
+    } catch (e) { return false; } finally { finEnCours = false; }
+  }
+  const pause = ms => new Promise(r => setTimeout(r, ms));
   function confirmer(b, texte, action) {
     if (b.dataset.confirme) { delete b.dataset.confirme; return action(); }
     const avant = b.textContent; b.dataset.confirme = '1'; b.textContent = texte + ' ?'; b.classList.add('mvConfirme');
@@ -487,7 +520,7 @@
     const t = it.type === 'Fabrication' ? ['🖨', 'Étiquette imprimée'] : (TYPES[it.action] || ['•', it.action]);
     const tete = el('div', null, 'mvTete');
     if (it.type === 'Terrain') {
-      const sel = el('select'); Object.keys(TYPES).forEach(k => sel.add(new Option(TYPES[k][0] + ' ' + TYPES[k][1], k)));
+      const sel = el('select'); sel.setAttribute('aria-label', 'Type de saisie'); Object.keys(TYPES).forEach(k => sel.add(new Option(TYPES[k][0] + ' ' + TYPES[k][1], k)));
       sel.value = it.action; sel.onchange = () => modifier(it, { action: sel.value });
       tete.append(sel);
     } else tete.append(el('b', t[0] + ' ' + t[1]));
@@ -523,10 +556,19 @@
       s.value = it.demande || ''; s.onchange = () => modifier(it, { demande: s.value });
       l.append(s); corps.append(l);
     }
-    const n = el('textarea'); n.rows = 2; n.value = it.note || ''; n.placeholder = 'Dictée';
+    const n = el('textarea'); n.rows = 2; n.value = it.note || ''; n.placeholder = 'Dictée'; n.setAttribute('aria-label', 'Dictée');
     n.onchange = () => modifier(it, { note: n.value });
     corps.append(n);
     corps.append(el('div', it.statut === 'pret' ? '✓ Prêt' : '⚠ ' + it.raison, it.statut === 'pret' ? 'mvOk' : 'mvAttention'));
+    if (it.remplace) corps.append(el('div', '⚠ Remplace ' + it.remplace + ', avec ton accord.', 'mvAttention'));
+    if (it.occupant && it.statut !== 'pret') {
+      const b = el('button', it.occupant + ' n’est plus sur ce cep', 'mvOccupe');
+      b.onclick = () => confirmer(b, 'Remplacer ' + it.occupant, () => {
+        accords[it.token] = it.cep + '|' + it.occupant; avecAccords(liste);
+        const y = window.scrollY; afficherActualiser($('mvActu'), null); window.scrollTo(0, y);
+      });
+      corps.append(b);
+    }
     if (it.deplacement) {
       const x = it.deplacement, b = el('button', '🔀 C’est un déplacement : ' + x.nom + ', ' + x.depuis + ' ➜ ' + it.cep, 'primary mvDep');
       b.onclick = () => { b.disabled = true; modifier(it, { action: 'Déplacé', depuis: x.depuis, etatAncien: x.etatAncien }); };
@@ -561,7 +603,7 @@
     modifEnCours = modifEnCours.then(async () => {
       try {
         await api('modifierCapture', [it.token, champs]);
-        liste = await api('aTraiter');
+        liste = avecAccords(await api('aTraiter'));
         note('✓ Correction enregistrée.');
         const box = $('mvActu'); if (!box.hidden && !enCours) { const y = window.scrollY; afficherActualiser(box, null); window.scrollTo(0, y); }
       } catch (e) { note('Correction non enregistrée : ' + e.message); }
@@ -595,13 +637,14 @@
     const prog = el('div', null, 'mvProg'); box.append(prog);
     const titre = el('p', 'Actualisation en cours… ne quitte pas cet écran.', 'mvEnCours'); prog.append(titre);
     const res = el('div'); prog.append(res);
-    const patches = []; let ok = 0, ko = 0;
+    const patches = []; let ok = 0, ko = 0, coupe = false;
     for (let i = 0; i < a.length; i++) {
       const it = a[i];
       const ligne = el('div', '⏳ ' + (i + 1) + '/' + a.length + ' — ' + ((TYPES[it.action] || [, it.type === 'Fabrication' ? 'Étiquette imprimée' : it.action])[1]) + (it.cep ? ' ' + it.cep : ''), 'mvLigne');
       res.append(ligne);
       try {
         const p = { lot, token: it.token, action: it.action, cep: it.cep, demande: it.demande, note: it.note };
+        if (it.remplace) p.occupant = it.remplace;
         if (it.action === 'Déplacé') { p.depuis = it.depuis; p.etatAncien = it.etatAncien || ''; }
         if (it.photoId && it.type === 'Terrain' && ['Posé', 'Remplacé', 'Déplacé'].includes(it.action)) {
           const img = await photoImage(it.photoId);
@@ -614,16 +657,31 @@
             p.carte = await mvDessinerCarte({ cep: it.cep, nom: it.nomDemande || '', photo: img, focus: f, place });
           }
         }
-        const r = await api('appliquer', [p], { delai: 120000 });
+        let r;
+        try { r = await api('appliquer', [p], { delai: 120000 }); }
+        catch (e) {   // réseau coupé : la saisie est peut-être déjà rangée, on redemande une fois
+          if (!/réseau|trop de temps|indisponible|illisible/.test(e.message)) throw e;
+          await pause(4000);
+          try { r = await api('appliquer', [p], { delai: 120000 }); }
+          catch (e2) { if (!/déjà traitée/.test(e2.message)) throw e2; r = { resume: 'Rangé' + (it.cep ? ' — ' + it.cep : '') }; }
+        }
         (r.patches || []).forEach(x => patches.push(x));
         ligne.textContent = '✓ ' + (r.resume || 'Rangé'); ligne.className = 'mvLigne mvOk'; ok++;
       } catch (e) { ligne.textContent = '⚠ ' + (it.cep || '') + ' — ' + e.message; ligne.className = 'mvLigne mvAttention'; ko++; }
     }
     try {
-      if (ok) { titre.textContent = 'Mise à jour des cartes et des statistiques…'; await api('finaliserLot', [lot, patches], { delai: 120000 }); await rechargerDonnees(); }
+      titre.textContent = 'Mise à jour des cartes et des statistiques…';
+      for (let i = 1; ; i++) {
+        try { await api('finaliserLot', [lot, patches], { delai: 120000 }); break; }
+        catch (e) { if (i === 3) throw e; await pause(3000 * i); }
+      }
+      if (ok) await rechargerDonnees();
       titre.textContent = ok + ' saisie' + (ok > 1 ? 's' : '') + ' rangée' + (ok > 1 ? 's' : '') + (ko ? ' · ' + ko + ' en erreur (restent dans la liste)' : '') + '.';
-    } catch (e) { titre.textContent = 'Saisies rangées, mais mise à jour des cartes impossible : ' + e.message; }
-    titre.className = ko ? 'mvAttention' : 'mvOk';
+    } catch (e) {
+      coupe = true;
+      titre.textContent = ok + ' saisie' + (ok > 1 ? 's' : '') + ' rangée' + (ok > 1 ? 's' : '') + (ko ? ' · ' + ko + ' en erreur (restent dans la liste)' : '') + '. Réseau coupé : les cartes et les statistiques se mettront à jour toutes seules dès qu’il revient.';
+    }
+    titre.className = ko || coupe ? 'mvAttention' : 'mvOk';
     enCours = false; focusManuel = {};
     const fin = el('div', null, 'mvBoutons');
     const ret = el('button', 'Revoir la liste'); ret.onclick = () => ouvrir('Actualiser');
@@ -699,7 +757,7 @@
     });
     const f = el('div', null, 'mvAjout');
     const i = el('input'); i.type = 'email'; i.placeholder = 'adresse@gmail.com'; i.autocomplete = 'off';
-    const s = el('select'); s.add(new Option('Lecture seule', 'lecture')); s.add(new Option('Administrateur', 'admin'));
+    const s = el('select'); s.setAttribute('aria-label', 'Rôle'); i.setAttribute('aria-label', 'Adresse Gmail à ajouter'); s.add(new Option('Lecture seule', 'lecture')); s.add(new Option('Administrateur', 'admin'));
     const b = el('button', 'Ajouter', 'primary');
     b.onclick = async () => { b.disabled = true; try { afficherAcces(box, await api('changerAcces', [i.value.trim(), s.value])); note('✓ Accès ajouté.'); } catch (e) { b.disabled = false; note(e.message); } };
     f.append(i, s, b); box.append(el('h3', 'Ajouter une adresse')); box.append(f);

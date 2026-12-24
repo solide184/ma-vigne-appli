@@ -278,5 +278,7 @@
     setTimeout(() => charger().then(envoyer).catch(() => {}), 6000);   // reste du dernier tour
     setInterval(envoyer, 60000);
   }
-  window.mvTour = { installer, ajouterEcran };
+  // Déconnexion : les noms cochés s'effacent, les envois en attente restent.
+  const oublier = () => transaction(true, v => v.clear());
+  window.mvTour = { installer, ajouterEcran, oublier };
 })();
