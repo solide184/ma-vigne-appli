@@ -233,14 +233,16 @@
     }
     // nom (2 lignes max, bordeaux)
     const nom = String(o.nom || '').toUpperCase();
-    const { lignes, s } = lignesNom(g, nom, 560);
-    g.fillStyle = 'rgb(110,16,40)'; g.textBaseline = 'top'; g.font = '900 ' + s + 'px Lato900';
-    let y = lignes.length === 2 ? 262 : 305;
-    for (const l of lignes) { g.fillText(l, 58, y + s * 0.08); y += Math.round(s * 1.02); }
+    const { lignes, s } = lignesNom(g, nom, 555);
+    g.fillStyle = 'rgb(110,16,40)'; g.textBaseline = 'alphabetic'; g.font = '900 ' + s + 'px Lato900';
+    // centré à l'encre près dans la zone 58-613, au milieu de la hauteur libre sous « Parrainage de cep »
+    const cap = g.measureText('H').actualBoundingBoxAscent, pas = Math.round(s * 1.02);
+    let y = 352 + (cap - pas * (lignes.length - 1)) / 2;
+    for (const l of lignes) { const m = g.measureText(l); g.fillText(l, 335.5 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, y); y += pas; }
     // numéro du cep
     g.font = '900 150px Lato900'; g.fillStyle = 'rgb(255,248,236)';
-    const w = g.measureText(o.cep).width;
-    g.fillText(o.cep, 870 - w / 2, 292 + 18);
+    const m = g.measureText(o.cep);
+    g.fillText(o.cep, 874.5 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2, 359 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
     const jpeg = c.toDataURL('image/jpeg', 0.9);
     const v = document.createElement('canvas'); v.width = 440; v.height = 550;
     v.getContext('2d').drawImage(c, 0, 0, 440, 550);
