@@ -23,6 +23,13 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - Un numéro dicté passe toujours devant le scan. Rien n'est enregistré avant « Enregistrer ».
 - Sans réseau, la dernière lecture du registre gardée dans le téléphone sert à retrouver le cep (effacée à la déconnexion).
 
+## Carte d'un nouveau compagnon (`carte.js`)
+
+- À l'actualisation, la carte d'un nouveau compagnon montre la photo et le plan de la vigne (d’un seul tenant : l’escalier du plan de 2004 n’existe plus), l'allée de gravier autour de la Tour (dessinée d'après photo, porte tournée vers nous), le numéro du cep expliqué (rang, place dans le rang) et une plaque avec ce numéro sur le cep (`mvPlaceCep`). Un déplacement garde la carte simple.
+- Si le cep n'est pas au registre ou si le plan ne se charge pas, l'appli dessine la carte simple.
+- Rapport, « Déjà envoyées » : une liste permet de choisir un cep déjà posé et de refaire sa carte, avec sa dernière photo ou une nouvelle. Rien n'est écrit au registre ni dans le Drive, la nouvelle photo non plus : il faut partager la carte avant de fermer l'appli.
+- Police `carte/caslon-italique.woff2` : Libre Caslon Text, licence SIL OFL 1.1.
+
 ## Photo du cep (fiche)
 
 - « Reprendre la photo » (administrateur) remplace la photo de la fiche. Ce n'est pas une pose : aucune demande, date de pose ni statistique ne change (`reprendrePhoto` du serveur, onglet « Photos reprises » du registre).
