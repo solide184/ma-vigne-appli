@@ -797,7 +797,6 @@
 
   // Cep qui porte encore une étiquette à l'ancien format : entouré sur la carte
   const estV1 = f => !!f.inv && ['occupe', 'poser', 'retirer'].includes(f.k) && formatEtiquette(f) === 'v1';
-  window.mvEstV1 = estV1;
   function marquerRang(R) {
     const box = $('cartoRang'); if (!box || !R) return;
     const pieds = box.querySelectorAll('.cPied');
@@ -923,7 +922,7 @@
     return { jpeg, focus: vise ? [vise.x, vise.y] : null };
   }
   // Format V1/V2, seulement pour suivre l'avancement (repères et statistiques) : relevé sur les photos ou déduit des poses.
-  // À retirer quand tout le parc sera en V2 : formatEtiquette, estV1, mvEstV1, le format dans le titre de la fiche, la tuile « Format des étiquettes » et la légende de la carte.
+  // À retirer quand tout le parc sera en V2 : formatEtiquette, estV1, le format dans le titre de la fiche et la tuile « Format des étiquettes ».
   function formatEtiquette(f) {
     const fmt = String((f.inv && f.inv.format) || '');
     const tr = (f.travaux || []).filter(t => ['Posé', 'Remplacé'].includes(t.terrain));
