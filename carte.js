@@ -63,7 +63,7 @@
   function rond(g, x, y, r, fond) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fond; g.fill(); }
   function trait(g, a, b, couleur, l) { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.strokeStyle = couleur; g.lineWidth = l; g.lineCap = 'round'; g.stroke(); }
   function avecOmbre(g, dy, flou, couleur, f) { g.save(); g.shadowColor = couleur; g.shadowOffsetY = dy * PLAN.k; g.shadowBlur = flou * PLAN.k; f(); g.restore(); }
-  // Contour souple d'une parcelle, calculé depuis les bouts de ses rangs.
+  // Courbe souple qui passe par une suite de points.
   function lisse(p) {
     let d = '';
     for (let i = 0; i < p.length - 1; i++) {
@@ -72,20 +72,39 @@
     }
     return p[0].join(' ') + d;
   }
-  function parcelle(g, r1, r2) {
+  // L'escalier du plan de 2004 n'existe plus : sur la carte, les rangs 6 à 10 vont jusqu'au rang 11
+  // et la vigne est d'un seul tenant, avec du gravier autour de la Tour. (La Cartographie, elle, ne change pas.)
+  const GRAVIER = { x: 1190, y: 566, r: 134 }, JONCTION = { 6: 1058, 7: 1098, 8: 1128, 9: 1116, 10: 1102 };
+  const boutRang = r => JONCTION[r] ? [JONCTION[r], cartoFin(r)[1]] : cartoFin(r);
+  function placeSurPlan(r, p, n) {
+    const q = cartoPosition(r, p, n); if (!JONCTION[r]) return q;
+    const a = cartoDebut(r)[0]; return [a + (q[0] - a) * (JONCTION[r] - a) / (cartoFin(r)[0] - a), q[1]];
+  }
+  function terrain(g) {
     const marge = (p, q) => { const l = Math.hypot(p[0] - q[0], p[1] - q[1]); return [p[0] + (p[0] - q[0]) / l * 12, p[1] + (p[1] - q[1]) / l * 12]; };
-    const A = [], B = [];
-    for (let r = r1; r <= r2; r++) { const a = cartoDebut(r), b = cartoFin(r); A.push(marge(a, b)); B.unshift(marge(b, a)); }
-    const c = new Path2D('M' + lisse(A) + 'L' + lisse(B) + 'Z');
+    const ouest = [], bas = [], est = [];
+    for (let r = 1; r <= 10; r++) ouest.push(marge(cartoDebut(r), boutRang(r)));
+    for (let r = 11; r <= 44; r++) bas.push(marge(cartoFin(r), cartoDebut(r)));
+    for (let r = 44; r >= 26; r--) est.push(marge(cartoDebut(r), cartoFin(r)));
+    const c = new Path2D('M' + lisse(ouest) + 'L' + lisse(bas) + 'L' + lisse(est) + 'L' + marge(boutRang(1), cartoDebut(1)).join(' ') + 'Z');
     g.lineJoin = 'round';
     avecOmbre(g, 9, 22, 'rgba(90,58,16,.28)', () => { g.strokeStyle = '#e2d3aa'; g.lineWidth = 34; g.stroke(c); });
     g.strokeStyle = '#efe4c6'; g.lineWidth = 22; g.stroke(c);
     g.fillStyle = '#ede2c2'; g.fill(c);
   }
+  function gravier(g) {
+    const { x, y, r } = GRAVIER;
+    rond(g, x, y, r, '#fffaf0'); rond(g, x, y, r - 6, '#d8d1c5');
+    let n = 7; const hasard = () => (n = n * 16807 % 2147483647) / 2147483647;   // toujours les mêmes cailloux
+    for (let i = 0; i < 520; i++) {
+      const a = hasard() * 2 * Math.PI, d = Math.sqrt(hasard()) * (r - 13);
+      rond(g, x + d * Math.cos(a), y + d * Math.sin(a), 2.5 + hasard() * 3.5, ['#bfb6a8', '#ece7dd', '#a99f90', '#cbc3b5'][Math.floor(hasard() * 4)]);
+    }
+  }
   // La Tour : la gravure du bandeau de la carte, découpée et posée debout.
-  const TOUR = { x: 1190, bas: 688, h: 330, w: 179 };
+  const TOUR = { x: 1190, bas: 654, h: 300, w: 163 };
   function dessinerTour(g, tour) {
-    g.beginPath(); g.ellipse(TOUR.x, TOUR.bas - 4, 112, 20, 0, 0, 7); g.fillStyle = 'rgba(42,16,5,.25)'; g.fill();
+    g.beginPath(); g.ellipse(TOUR.x, TOUR.bas - 3, 98, 17, 0, 0, 7); g.fillStyle = 'rgba(42,16,5,.25)'; g.fill();
     avecOmbre(g, 7, 18, 'rgba(42,16,5,.38)', () => g.drawImage(tour, TOUR.x - TOUR.w / 2, TOUR.bas - TOUR.h, TOUR.w, TOUR.h));
   }
   // La plaque du cep, au-dessus de lui ; en dessous si elle cachait la Tour ou sortait du plan.
@@ -105,18 +124,18 @@
   }
   function dessinerPlan(g, l, cep, tour) {
     g.save(); g.translate(PLAN.x, PLAN.y); g.scale(PLAN.k, PLAN.k); g.translate(-770, -78);
-    parcelle(g, 1, 10); parcelle(g, 11, 44);
-    const places = n => l.rangs[n].map(p => cartoPosition(n, p, l.rangs[n].length));
+    terrain(g);
+    const places = n => l.rangs[n].map(p => placeSurPlan(n, p, l.rangs[n].length));
     for (const n of Object.keys(l.rangs).map(Number)) {
       if (n === l.rang) continue;
-      trait(g, cartoDebut(n), cartoFin(n), 'rgba(140,154,98,.55)', 7);
+      trait(g, cartoDebut(n), boutRang(n), 'rgba(140,154,98,.55)', 7);
       for (const q of places(n)) rond(g, q[0], q[1], 6.6, '#6f8046');
     }
-    const a = cartoDebut(l.rang), b = cartoFin(l.rang);
+    const a = cartoDebut(l.rang), b = boutRang(l.rang);
     trait(g, a, b, '#fffaf0', 26); trait(g, a, b, '#8d1030', 13);
     for (const q of places(l.rang)) rond(g, q[0], q[1], 4, '#f3dcae');
-    dessinerTour(g, tour);
-    const ici = cartoPosition(l.rang, l.pos, l.rangs[l.rang].length);
+    gravier(g); dessinerTour(g, tour);
+    const ici = placeSurPlan(l.rang, l.pos, l.rangs[l.rang].length);
     plaque(g, ici[0], ici[1], cep);
     g.restore();
   }
