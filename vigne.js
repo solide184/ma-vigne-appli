@@ -446,7 +446,7 @@
   }
 
   // ---------------------------------------------------------------- écran Actualiser
-  const TYPES = { 'Posé': ['🍇', 'Nouveau compagnon'], 'Remplacé': ['🔄', 'Renouvellement'], 'Déplacé': ['🔀', 'Déplacement'], 'Retiré': ['❌', 'Retrait'], 'Observation': ['📝', 'Observation'] };
+  const TYPES = { 'Posé': ['🍇', 'Nouveau compagnon'], 'Remplacé': ['🔄', 'Renouvellement'], 'Constaté': ['📍', 'Déjà en place'], 'Déplacé': ['🔀', 'Déplacement'], 'Retiré': ['❌', 'Retrait'], 'Observation': ['📝', 'Observation'] };
   let liste = [], focusManuel = {}, enCours = false;
   async function ecranActualiser(box) {
     box.append(el('p', 'Chargement des saisies…', 'muted'));
@@ -488,8 +488,11 @@
   }
   // Cep déjà occupé : l'administrateur peut dire que l'ancien parrain n'y est plus. Son accord vaut pour ce cep et ce nom.
   const accords = {};
+  const constats = {};   // étiquettes déjà en place : token → { nom, format, ok: cep pour lequel le nom est confirmé }
   function avecAccords(l) {
-    l.forEach(it => { if (it.occupant && it.statut !== 'pret' && accords[it.token] === it.cep + '|' + it.occupant) { it.statut = 'pret'; it.remplace = it.occupant; } });
+    l.forEach(it => { if (it.occupant && it.statut !== 'pret' && accords[it.token] === it.cep + '|' + it.occupant) { it.statut = 'pret'; it.remplace = it.occupant; }
+      const k = constats[it.token];
+      if (it.action === 'Constaté' && k) { it.format = k.format; if (it.nomManquant && k.ok === it.cep) { it.statut = 'pret'; it.nomLu = k.nom; } } });
     return l;
   }
   // Une coupure a arrêté la fin d'une actualisation : le serveur sait la terminer (cartes, statistiques).
@@ -548,7 +551,8 @@
         q.value = it.demande || 'AUCUNE'; q.onchange = () => modifier(it, { demande: q.value });
         lq.append(q); corps.append(lq);
       }
-    } else if (it.type === 'Fabrication' || TYPES[it.action] && it.action !== 'Observation') {
+    } else if (it.action === 'Constaté') champsConstat(it, corps);
+    else if (it.type === 'Fabrication' || TYPES[it.action] && it.action !== 'Observation' && !it.dejaEnPlace) {
       const l = el('label', it.type === 'Fabrication' ? 'Étiquette' : 'Demande');
       const s = el('select'); s.add(new Option('— à choisir —', ''));
       (it.choix || []).forEach(x => s.add(new Option(x.nom + (x.cep ? ' · ' + x.cep : '') + ' (' + x.id + ')', x.id)));
@@ -567,6 +571,11 @@
         accords[it.token] = it.cep + '|' + it.occupant; avecAccords(liste);
         const y = window.scrollY; afficherActualiser($('mvActu'), null); window.scrollTo(0, y);
       });
+      corps.append(b);
+    }
+    if (it.dejaEnPlace) {
+      const b = el('button', it.enPlace ? '📍 Déjà en place : ajouter la photo' : '📍 Déjà en place : ajouter au registre', 'primary mvDep');
+      b.onclick = () => { b.disabled = true; modifier(it, { action: 'Constaté' }); };
       corps.append(b);
     }
     if (it.deplacement) {
@@ -596,6 +605,24 @@
       dessiner();
     }).catch(e => { ph.replaceChildren(el('small', 'photo indisponible', 'mvAttention')); });
     return c;
+  }
+  // Étiquette déjà en place : le nom (si le registre ne le connaît pas) et l'ancien ou le nouveau format.
+  function champsConstat(it, corps) {
+    const k = constats[it.token] = constats[it.token] || { nom: '', format: '', ok: '' };
+    const revoir = () => { liste.forEach(x => { if (x.token === it.token) { delete x.nomLu; if (x.nomManquant) x.statut = 'a_completer'; } }); avecAccords(liste); const y = window.scrollY; afficherActualiser($('mvActu'), null); window.scrollTo(0, y); };
+    const lf = el('label', 'Étiquette'), f = el('select');
+    [['', 'Format non précisé'], ['V1', 'V1, ancien format'], ['V2', 'V2, nouveau format']].forEach(x => f.add(new Option(x[1], x[0])));
+    f.value = k.format; f.onchange = () => { k.format = f.value; avecAccords(liste); };
+    lf.append(f);
+    if (!it.nomManquant) { corps.append(lf); return; }
+    const l = el('label', 'Nom sur l’étiquette'), i = el('input'); i.value = k.nom; i.maxLength = 80; i.autocapitalize = 'characters'; i.autocomplete = 'off'; i.placeholder = 'NOM PRENOM'; i.className = 'mvNomLu';
+    const b = el('button', '✓ Confirmer ce nom', 'primary mvDep');
+    i.oninput = () => { k.nom = i.value.replace(/\s+/g, ' ').trim().toUpperCase(); if (k.ok) { k.ok = ''; it.statut = 'a_completer'; b.hidden = false; } };
+    b.hidden = k.ok === it.cep && !!k.nom;
+    b.onclick = () => { if (!k.nom) { note('Écris d’abord le nom qui est sur l’étiquette.'); i.focus(); return; } note(''); k.ok = it.cep; revoir(); };
+    l.append(i); corps.append(l, lf, b);
+    const autre = k.ok && (typeof inventory !== 'undefined' ? inventory : []).find(x => x.cep !== it.cep && cleNomMv(x.constate || x.source || '') === cleNomMv(k.nom));
+    if (autre) corps.append(el('div', '⚠ Ce nom est aussi au cep ' + autre.cep + '. Si la personne a changé de cep, choisis « Déplacement ».', 'mvAttention'));
   }
   let modifEnCours = Promise.resolve();
   function modifier(it, champs) {
@@ -646,7 +673,8 @@
         const p = { lot, token: it.token, action: it.action, cep: it.cep, demande: it.demande, note: it.note };
         if (it.remplace) p.occupant = it.remplace;
         if (it.action === 'Déplacé') { p.depuis = it.depuis; p.etatAncien = it.etatAncien || ''; }
-        if (it.photoId && it.type === 'Terrain' && ['Posé', 'Remplacé', 'Déplacé'].includes(it.action)) {
+        if (it.action === 'Constaté') { p.nom = it.nomLu || ''; p.format = it.format || ''; }
+        if (it.photoId && it.type === 'Terrain' && ['Posé', 'Remplacé', 'Constaté', 'Déplacé'].includes(it.action)) {
           const img = await photoImage(it.photoId);
           const f = focusManuel[it.token] || it._auto || (window.mvTrouverEtiquette && mvTrouverEtiquette(img)) || { x: 0.5, y: 0.22 };
           p.focus = [f.x, f.y];
@@ -1119,7 +1147,7 @@
   const LIB = {
     'Posé': ['🏷', 'Étiquette posée'], 'Remplacé': ['🔁', 'Étiquette renouvelée'], 'Retiré': ['✕', 'Étiquette retirée'],
     'Déplacé': ['🔀', 'Arrivé'], 'Départ': ['🔀', 'Déplacé'],
-    'Reprise': ['📷', 'Photo reprise'], 'Imprimée': ['🖨', 'Étiquette imprimée'], 'Demande': ['✉', 'Demande']
+    'Constaté': ['📍', 'Déjà en place, ajouté au registre'], 'Reprise': ['📷', 'Photo reprise'], 'Imprimée': ['🖨', 'Étiquette imprimée'], 'Demande': ['✉', 'Demande']
   };
   async function historiqueFiche(d, f) {
     const h = d.querySelector('.cfHist'); if (!h) return;
@@ -1147,17 +1175,17 @@
     const pd = PDATES()[cep];
     if (pd) { const p = String(pd).split('|'); ev.push({ date: p[0], ico: '📷', t: 'Photo prise le ' + frDate(p[0]), sous: p[1] ? 'Photo de contrôle sur place' : 'Photo sur place (photos Amazon)', type: 'Photo' }); }
     if (r.source) ev.push({ date: '2026-11-15', ico: '📋', t: 'Sur la liste du registre', sous: r.source, type: 'Liste', nom: r.source });
-    const RANG = { Liste: 0, Photo: 1, Demande: 2, 'Imprimée': 3, 'Posé': 4, 'Remplacé': 4, 'Déplacé': 4, 'Retiré': 5, 'Départ': 5, Reprise: 6 };
+    const RANG = { Liste: 0, Photo: 1, Demande: 2, 'Imprimée': 3, 'Posé': 4, 'Remplacé': 4, 'Déplacé': 4, 'Constaté': 4, 'Retiré': 5, 'Départ': 5, Reprise: 6 };
     ev.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (RANG[a.type] || 0) - (RANG[b.type] || 0));
     // Parrains successifs, dans l'ordre
     const parr = [];
     ev.forEach(x => {
       const cur = parr[parr.length - 1], ouvert = cur && !cur.fin;
-      if (['Posé', 'Remplacé', 'Déplacé', 'Liste'].includes(x.type) && x.nom) {
+      if (['Posé', 'Remplacé', 'Déplacé', 'Constaté', 'Liste'].includes(x.type) && x.nom) {
         if (ouvert && cleNomMv(cur.nom) === cleNomMv(x.nom)) return;
         if (ouvert && x.type !== 'Liste') cur.fin = x.date;
         if (ouvert && x.type === 'Liste') return;
-        parr.push({ nom: x.nom, debut: x.date, depuisListe: x.type === 'Liste' });
+        parr.push({ nom: x.nom, debut: x.date, depuisListe: x.type === 'Liste', constate: x.type === 'Constaté' });
       } else if ((x.type === 'Retiré' || x.type === 'Départ') && ouvert) cur.fin = x.date || '?';
       else if (x.type === 'Départ') parr.push({ nom: x.nom, debut: '', fin: x.date || '?', depuisListe: true });
     });
@@ -1170,9 +1198,9 @@
       parr.forEach(p => {
         const li = el('div', null, 'mvParrain' + (p.fin ? ' fini' : ''));
         li.append(el('b', p.nom));
-        const deb = p.depuisListe ? 'avant le 15/11/2026' : (frDate(p.debut) || 'date inconnue');
+        const deb = p.constate ? 'le ' + (frDate(p.debut) || '?') : p.depuisListe ? 'avant le 15/11/2026' : (frDate(p.debut) || 'date inconnue');
         const fin = frDate(p.fin) || 'date inconnue';
-        li.append(el('span', p.depuisListe ? 'déjà là ' + deb + (p.fin ? ', parti le ' + fin : '') : (p.fin ? 'du ' + deb + ' au ' + fin : 'depuis le ' + deb)));
+        li.append(el('span', p.constate ? 'vu en place ' + deb + (p.fin ? ', parti le ' + fin : '') : p.depuisListe ? 'déjà là ' + deb + (p.fin ? ', parti le ' + fin : '') : (p.fin ? 'du ' + deb + ' au ' + fin : 'depuis le ' + deb)));
         ul.append(li);
       });
       h.append(ul);
