@@ -18,7 +18,8 @@
     if (!pretPlan) pretPlan = (async () => {
       const f = new FontFace('CaslonItalique', 'url(carte/caslon-italique.woff2)');
       document.fonts.add(await f.load());
-      return { bas: await charger('carte/bas-plan.webp') };
+      const [bas, tour] = await Promise.all([charger('carte/bas-plan.webp'), charger('carte/tour.webp')]);
+      return { bas, tour };
     })().catch(e => { pretPlan = null; throw e; });
     return pretPlan;
   }
@@ -49,7 +50,7 @@
     return { lignes, s };
   }
   // --- Carte d'un nouveau compagnon : la photo à gauche, le plan de la vigne et la place du cep à droite.
-  const PHOTO = { x: 55, y: 505, w: 460, h: 680 }, PLAN = { x: 532, y: 500, k: 0.4206 };
+  const PHOTO = { x: 55, y: 505, w: 380, h: 680 }, PLAN = { x: 452, y: 496, k: 0.4765 };
   // Où est le cep : null si le registre ou la géométrie du plan (index.html) ne le connaît pas.
   function mvPlaceCep(cep, inventaire) {
     const inv = (inventaire || []).find(x => String(x.cep) === String(cep));
@@ -81,21 +82,17 @@
     g.strokeStyle = '#efe4c6'; g.lineWidth = 22; g.stroke(c);
     g.fillStyle = '#ede2c2'; g.fill(c);
   }
-  // La Tour : la gravure du bandeau de la carte, en médaillon.
-  const TOUR = { x: 1184, y: 560, r: 110 };
-  function dessinerTour(g, fond) {
-    avecOmbre(g, 6, 14, 'rgba(58,5,18,.4)', () => rond(g, TOUR.x, TOUR.y, TOUR.r, '#c9a768'));
-    rond(g, TOUR.x, TOUR.y, 104, '#fffaf0');
-    g.save(); g.beginPath(); g.arc(TOUR.x, TOUR.y, 100, 0, 7); g.clip();
-    g.drawImage(fond, 903, 0, 200, 200, TOUR.x - 102, TOUR.y - 98, 204, 204);
-    g.restore();
-    g.beginPath(); g.arc(TOUR.x, TOUR.y, 100, 0, 7); g.strokeStyle = '#6e1028'; g.lineWidth = 4; g.stroke();
+  // La Tour : la gravure du bandeau de la carte, découpée et posée debout.
+  const TOUR = { x: 1190, bas: 688, h: 330, w: 179 };
+  function dessinerTour(g, tour) {
+    g.beginPath(); g.ellipse(TOUR.x, TOUR.bas - 4, 112, 20, 0, 0, 7); g.fillStyle = 'rgba(42,16,5,.25)'; g.fill();
+    avecOmbre(g, 7, 18, 'rgba(42,16,5,.38)', () => g.drawImage(tour, TOUR.x - TOUR.w / 2, TOUR.bas - TOUR.h, TOUR.w, TOUR.h));
   }
   // La plaque du cep, au-dessus de lui ; en dessous si elle cachait la Tour ou sortait du plan.
   function plaque(g, x, y, cep) {
     const w = 232, h = 92, cx = Math.min(Math.max(x, 906), 1990);
-    const dx = Math.max(cx - w / 2 - TOUR.x, 0, TOUR.x - cx - w / 2), haut = y - 150, dy = Math.max(haut - h / 2 - TOUR.y, 0, TOUR.y - haut - h / 2);
-    const sens = haut - h / 2 < 12 || Math.hypot(dx, dy) < TOUR.r + 12 ? 1 : -1, py = y + sens * 150;
+    const cacheTour = v => Math.abs(cx - TOUR.x) < (w + TOUR.w) / 2 + 12 && v + h / 2 > TOUR.bas - TOUR.h - 12 && v - h / 2 < TOUR.bas + 12;
+    const haut = y - 150, sens = haut - h / 2 < 12 || cacheTour(haut) ? 1 : -1, py = y + sens * 150;
     rond(g, x, y, 30, '#fffaf0'); rond(g, x, y, 19, '#8d1030'); rond(g, x, y, 8, '#f3dcae');
     const p = new Path2D(); p.roundRect(cx - w / 2, py - h / 2, w, h, 16);
     const bord = py - sens * h / 2, pointe = new Path2D('M' + (x - 24) + ' ' + bord + 'L' + x + ' ' + (y + sens * 32) + 'L' + (x + 24) + ' ' + bord + 'Z');
@@ -106,8 +103,8 @@
     g.strokeStyle = '#d9b777'; g.lineWidth = 2.5; g.stroke(f);
     g.fillStyle = '#fff8ec'; g.font = '900 66px Lato900'; g.textAlign = 'center'; g.fillText(cep, cx, py + 23); g.textAlign = 'left';
   }
-  function dessinerPlan(g, l, cep, fond) {
-    g.save(); g.translate(PLAN.x, PLAN.y); g.scale(PLAN.k, PLAN.k); g.translate(-770, -60);
+  function dessinerPlan(g, l, cep, tour) {
+    g.save(); g.translate(PLAN.x, PLAN.y); g.scale(PLAN.k, PLAN.k); g.translate(-770, -78);
     parcelle(g, 1, 10); parcelle(g, 11, 44);
     const places = n => l.rangs[n].map(p => cartoPosition(n, p, l.rangs[n].length));
     for (const n of Object.keys(l.rangs).map(Number)) {
@@ -118,25 +115,33 @@
     const a = cartoDebut(l.rang), b = cartoFin(l.rang);
     trait(g, a, b, '#fffaf0', 26); trait(g, a, b, '#8d1030', 13);
     for (const q of places(l.rang)) rond(g, q[0], q[1], 4, '#f3dcae');
-    dessinerTour(g, fond);
+    dessinerTour(g, tour);
     const ici = cartoPosition(l.rang, l.pos, l.rangs[l.rang].length);
     plaque(g, ici[0], ici[1], cep);
     g.restore();
   }
-  function dessinerPlace(g, o, bas, fond, iw, ih) {
+  function dessinerPlace(g, o, plan, iw, ih) {
     g.fillStyle = '#fbf7f0'; g.fillRect(15, 478, 1092, 924);
     g.fillStyle = '#640319'; g.fillRect(0, 478, 15, 924); g.fillRect(1107, 478, 15, 924);
     g.strokeStyle = '#bd9755'; g.lineWidth = 2.5; g.strokeRect(PHOTO.x - 7, PHOTO.y - 7, PHOTO.w + 14, PHOTO.h + 14);
-    const r = cadrage(iw, ih, o.focus, PHOTO.w / PHOTO.h, 0.48);
+    const r = cadrage(iw, ih, o.focus, PHOTO.w / PHOTO.h, 0.43);
     g.drawImage(o.photo, r.x, r.y, r.w, r.h, PHOTO.x, PHOTO.y, PHOTO.w, PHOTO.h);
     g.textBaseline = 'alphabetic';
-    dessinerPlan(g, o.place, o.cep, fond);
-    g.fillStyle = '#6e1028'; g.font = '900 64px Lato900'; g.fillText('Rang ' + o.place.rang, 566, 996);
-    let y = 1050;
-    if (o.place.nomRang) { g.fillStyle = '#94692b'; g.font = '46px CaslonItalique'; g.fillText('« ' + o.place.nomRang + ' »', 566, y); y += 60; }
-    g.fillStyle = '#4d2028'; g.font = '32px CaslonItalique';
-    g.fillText('Votre cep est le ' + (o.place.pos === 1 ? 'premier' : o.place.pos + 'e') + ' du rang.', 566, y);
-    g.drawImage(bas, 0, 1170);
+    dessinerPlan(g, o.place, o.cep, plan.tour);
+    // Le rang, son nom et la place du cep, le long d'un filet doré.
+    const x = 506, pos = o.place.pos, nom = o.place.nomRang;
+    trait(g, [474, 960], [474, nom ? 1176 : 1118], '#c9a768', 5);
+    g.fillStyle = '#6e1028'; g.font = '900 100px Lato900'; g.fillText('Rang ' + o.place.rang, x - 2, 1034);
+    if (nom) {
+      const t = '« ' + nom + ' »'; let c = 56;
+      do { g.font = c + 'px CaslonItalique'; } while (g.measureText(t).width > 570 && --c > 30);
+      g.fillStyle = '#94692b'; g.fillText(t, x, 1100);
+    }
+    let cx = x; const ligne = nom ? 1168 : 1106;
+    const ecrire = (t, corps, haut) => { g.font = '900 ' + corps + 'px Lato900'; g.fillText(t, cx, ligne - haut); cx += g.measureText(t).width; };
+    g.fillStyle = '#6e1028';
+    ecrire('Votre cep, le ' + pos, 48, 0); ecrire(pos === 1 ? 'er' : 'e', 28, 15); ecrire(' du rang', 48, 0);
+    g.drawImage(plan.bas, 0, 1170);
   }
   async function mvDessinerCarte(o) {   // o = { cep, nom, photo (Image/Bitmap), focus:{x,y}, place (mvPlaceCep) : avec le plan }
     const { fond, deco } = await preparer();
@@ -146,7 +151,7 @@
     g.drawImage(fond, 0, 0);
     const iw = o.photo.naturalWidth || o.photo.width, ih = o.photo.naturalHeight || o.photo.height;
     g.imageSmoothingQuality = 'high';
-    if (plan) dessinerPlace(g, o, plan.bas, fond, iw, ih);
+    if (plan) dessinerPlace(g, o, plan, iw, ih);
     else {
       const r = cadrage(iw, ih, o.focus);
       g.drawImage(o.photo, r.x, r.y, r.w, r.h, ZONE.x, ZONE.y, ZONE.w, ZONE.h);
