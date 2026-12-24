@@ -164,3 +164,7 @@ button.mvDep{font-size:15px;padding:10px}
 .mvPoseCep strong{font-size:17px;color:#590b1e;overflow-wrap:anywhere}
 .mvPoseCep small{font-size:14px}
 .mvPoseCep .mvPoseLien{width:auto;flex:none}
+
+/* Rapport : refaire une carte déjà envoyée */
+.mvRefaire{width:100%;margin:8px 0;border:1.5px solid var(--gold);border-radius:14px;background:linear-gradient(140deg,#fffaf1,#f5eddf);color:var(--deep);font-weight:800;font-size:17px;padding:12px}
+.mvRefaire:disabled{opacity:.75}

@@ -269,6 +269,7 @@
       } catch (e) { console.warn('cartes', e); }
       return rapportOrig.apply(self, args);
     };
+    if (admin) window.mvBoutonRefaire = boutonRefaire;
     const ouvrirOrig = window.ouvrir, accueilOrig = window.accueil;
     window.ouvrir = function (m) {
       Object.values(NOUVEAUX).forEach(id => { $(id).hidden = true; });
@@ -327,6 +328,30 @@
     const sx = Math.max(0, Math.min(iw - sw, f.x * iw - sw / 2)), sy = Math.max(0, Math.min(ih - sh, f.y * ih - sh / 2));
     g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
     return c;
+  }
+
+  // ---------------------------------------------------------------- Rapport : refaire une carte déjà envoyée
+  // Même photo, même nom, même cep, avec le plan. Rien n'est écrit : la carte reste « envoyée » et l'ancienne reste dans le Drive.
+  function boutonRefaire(boite, x, img, demande) {
+    const id = idDe(demande && demande.photoTerrain);
+    const place = mvPlaceCep(x.cep, inventory);
+    if (!id || !place) return;
+    const b = el('button', x.refaite ? '✓ Carte refaite avec le plan' : '🍇 Refaire la carte avec le plan', 'mvRefaire');
+    b.disabled = !!x.refaite;
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = 'Carte en préparation…';
+      try {
+        const photo = await photoImage(id), v = FOC()[id];
+        const focus = v ? { x: v[0], y: v[1] } : (window.mvTrouverEtiquette && mvTrouverEtiquette(photo)) || { x: 0.5, y: 0.22 };
+        const carte = await mvDessinerCarte({ cep: x.cep, nom: x.nom, photo, focus, place });
+        x.image = carte.jpeg; x.refaite = true;
+        img.addEventListener('load', () => preparerJpg(x, img, document.createElement('a')), { once: true });
+        img.src = carte.jpeg;
+        b.textContent = '✓ Carte refaite avec le plan';
+        reportStatus('Carte refaite. Touche « Partager cette carte » pour la renvoyer.');
+      } catch (e) { b.disabled = false; b.textContent = '🍇 Refaire la carte avec le plan'; reportStatus('Carte non refaite : ' + e.message); }
+    };
+    img.after(b);
   }
 
   // ---------------------------------------------------------------- écran Actualiser
@@ -504,7 +529,9 @@
           p.focus = [f.x, f.y];
           if (it.action === 'Déplacé' || it.action === 'Posé' && it.actionDemande === 'Création') {
             ligne.textContent = '🎨 ' + (i + 1) + '/' + a.length + ' — carte pour ' + (it.nomDemande || '') + '…';
-            p.carte = await mvDessinerCarte({ cep: it.cep, nom: it.nomDemande || '', photo: img, focus: f });
+            // nouveau compagnon : la carte montre aussi sa place sur le plan ; un déplacement garde la carte simple
+            const place = it.action === 'Posé' ? mvPlaceCep(it.cep, inventory) : null;
+            p.carte = await mvDessinerCarte({ cep: it.cep, nom: it.nomDemande || '', photo: img, focus: f, place });
           }
         }
         const r = await api('appliquer', [p], { delai: 120000 });
