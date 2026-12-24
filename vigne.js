@@ -105,13 +105,13 @@
   }
   function deconnecte(message) {
     session = ''; moi = null; LS.del('mv_session'); LS.del('mv_moi');
-    LS.del('mv_donnees'); LS.del('mv_donnees_v');   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
+    LS.del('mv_donnees'); LS.del('mv_donnees_v'); LS.del('mv_rangs_vue');   // accès retiré ou expiré : on ne garde aucune donnée sur l'appareil
     if (!demarre) connexion(message);
     else { LS.set('mv_message', message || ''); location.reload(); }
   }
   async function seDeconnecter() {
     try { await api('deconnexion'); } catch (e) {}
-    LS.del('mv_donnees'); LS.del('mv_donnees_v');
+    LS.del('mv_donnees'); LS.del('mv_donnees_v'); LS.del('mv_rangs_vue');
     deconnecte('Tu es déconnecté.');
   }
 
@@ -241,6 +241,7 @@
       if (admin && ids && ids.length) api('majDonnees', [ids.map(id => ({ op: 'envoye', id: id, v: val }))]).catch(() => {});
       return r;
     };
+    try { window.mvRangs && admin && mvRangs.installer(); } catch (e) { console.warn('rangs', e); }
     try { window.mvScanner && mvScanner.installer(); } catch (e) { console.warn('scanner', e); }
     try { installerFiche(admin); } catch (e) { console.warn('fiche', e); }
     try { sonderDrive(Object.keys(FOC()).find(k => !/_m$/.test(k))); } catch (e) {}

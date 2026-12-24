@@ -10,3 +10,7 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - `scanner.js` : bouton, résultats et enchaînement des photos. N'écrit rien au registre.
 - `direct.js` : caméra en direct. Sans ce fichier, le scanner ouvre l'appareil photo.
 - `lecture/` : modèles de lecture, gardés dans le téléphone après la première utilisation (voir `lecture/LISEZ-MOI.md`).
+
+## Nouveaux compagnons (écran Intervention)
+
+- `rangs.js` : « Préparer mes poses » réserve un cep libre à chacun (rangs presque complets d'abord), « Qui poses-tu ? » remplit le numéro sur le terrain. Demande les fonctions `reserver` et `annulerReservation` du serveur.
