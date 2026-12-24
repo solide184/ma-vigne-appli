@@ -77,7 +77,7 @@ button.mvAnnuler{width:100%;margin-top:6px}
 .mvRecOnglets button.on{background:#590b1e;color:#fff;border-color:#590b1e}
 .mvRecApBox{display:flex;justify-content:center}
 .mvRecApercu.mini{width:134px;height:160px}
-.mvFmt{display:flex;flex-direction:column;gap:2px;margin-top:6px}.mvFmtL{display:flex;gap:8px;align-items:baseline;font-size:13px}.mvFmtL b{min-width:34px;text-align:right;font-size:18px;color:#590b1e}.mvFmtL.f_v1 b{color:#9a5b00}.mvFmtL.f_nv b{color:#8a7a6a}
+.mvFmt{display:flex;flex-direction:column;gap:2px;margin-top:6px}.mvFmtL{display:flex;gap:8px;align-items:baseline;font-size:13px}.mvFmtL b{min-width:34px;text-align:right;font-size:18px;color:#590b1e}.mvFmtL.f_v1 b{color:#9a5b00}.mvFmtL.f_nv b{color:#7a6a5a}
 .mvV1{outline:3px solid #9a5b00;outline-offset:-3px}
 .mvV1Badge{display:block;margin-top:2px;font-size:10px;font-weight:800;color:#fff;background:#9a5b00;border-radius:999px;padding:1px 6px;white-space:nowrap}
 .mvFmtChoix{margin:0 14px 12px;background:#fff;border:1px solid #eadcc2;border-radius:14px;padding:10px 12px}
@@ -261,3 +261,8 @@ button.mvDep{font-size:15px;padding:10px}
 /* Cartographie : boutons de zoom regroupés dans le coin, pour ne cacher ni les rangs ni la Tour ; rangs aux teintes de la carte du compagnon */
 .cartoWrap .cartoZoom{flex-flow:row wrap;width:78px}
 .cartoSvg .cRang:not(.actif) .cFil{stroke:#8c9a62;opacity:.6}
+
+/* Lecture seule : pas de bouton de signalement dans la fiche */
+body.mvLecture .cfSigB,body.mvLecture .cfSigNote,body.mvLecture .cfSigT:not(.on){display:none!important}
+/* Actualiser : cep déjà occupé */
+.mvOccupe{width:100%;margin-top:8px;padding:10px;font-size:15px;border:1.5px solid #a01c2c;color:#a01c2c;background:#fff}
