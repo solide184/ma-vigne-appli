@@ -259,3 +259,7 @@ button.mvDep{font-size:15px;padding:10px}
 .mvRephotoImg{display:block;width:100%;max-height:52vh;object-fit:contain;border-radius:10px;margin:0 0 8px;background:#2a1a12}
 .mvReimp button:disabled{opacity:.6}
 .mvEvt button.mvLien{display:block;width:auto;margin:0;padding:4px 0;font-size:14px;text-align:left}
+
+/* Cartographie : boutons de zoom regroupés dans le coin, pour ne cacher ni les rangs ni la Tour ; rangs aux teintes de la carte du compagnon */
+.cartoWrap .cartoZoom{flex-flow:row wrap;width:78px}
+.cartoSvg .cRang:not(.actif) .cFil{stroke:#8c9a62;opacity:.6}
