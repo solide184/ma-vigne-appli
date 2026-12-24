@@ -1,10 +1,10 @@
 // Ma Vigne — garde l'écran de l'appli en cache pour l'ouvrir vite (aucune donnée en cache ici :
 // les données passent par l'API, jamais par ce cache).
-const VERSION = 'mv-24';
+const VERSION = 'mv-26';
 // Lecture des étiquettes (scanner) : ~28 Mo, téléchargés à la première utilisation puis gardés dans le téléphone.
 // Changer ce nom seulement si les fichiers du dossier lecture/ changent.
 const LECTURE = 'mv-lecture-1';
-const FICHIERS = ['./', 'index.html', 'vigne.js', 'vigne.css', 'config.js', 'lecture.js', 'scanner.js', 'direct.js', 'pose.js', 'etiquette.js', 'carte.js',
+const FICHIERS = ['./', 'index.html', 'vigne.js', 'vigne.css', 'config.js', 'lecture.js', 'scanner.js', 'direct.js', 'rangs.js', 'pose.js', 'etiquette.js', 'carte.js',
   'carte/fond.jpg', 'carte/deco.webp', 'carte/lato900.ttf', 'icones/icone-192.png', 'icones/actualiser.jpg', 'icones/observations.jpg',
   'images/deplacement.webp', 'images/1f774583ed.jpg', 'images/298aebae15.webp', 'images/3dd6317396.jpg', 'images/65bc3bada3.webp', 'images/760c43bde3.jpg', 'images/85f3738452.jpg', 'images/86534ea7a1.jpg', 'images/8b18b7da57.jpg', 'images/8c689753ad.webp', 'images/a35496e69d.jpg', 'images/a74c42c351.jpg', 'images/b84013cece.jpg', 'images/f2ee2da9f2.webp'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSION).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });

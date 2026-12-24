@@ -11,6 +11,9 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 - `direct.js` : caméra en direct. Sans ce fichier, le scanner ouvre l'appareil photo.
 - `lecture/` : modèles de lecture, gardés dans le téléphone après la première utilisation (voir `lecture/LISEZ-MOI.md`).
 
+## Nouveaux compagnons (écran Intervention)
+
+- `rangs.js` : « Préparer mes poses » réserve un cep libre à chacun (rangs presque complets d'abord), « Qui poses-tu ? » remplit le numéro sur le terrain. Demande les fonctions `reserver` et `annulerReservation` du serveur.
 ### Scanner dans Intervention (`pose.js`)
 
 - Renouvellement et Observation : l'étiquette scannée, ou lue sur la photo de l'intervention, remplit le cep. Si plusieurs ceps portent ce nom, l'appli demande lequel.
