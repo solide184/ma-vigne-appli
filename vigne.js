@@ -292,7 +292,7 @@
       if (imprimees) return ouvrirImprimees(ouvrirOrig);
       return ouvrirOrig(m);
     };
-    if (admin) installerImprimees();
+    if (admin) { installerImprimees(); installerRecadrage(); }
     window.accueil = function () { const r = accueilOrig.apply(this, arguments); compter(); return r; };
     if (!admin) window.cartoSignaler = function () { const m = $('message'); if (m) m.textContent = 'Accès en lecture seule.'; };
     compter();
@@ -303,7 +303,6 @@
   function installerImprimees() {
     $('fabBtn').remove();
     $('fab').querySelector('.back').remove();
-    $('fab').querySelector('.muted').remove();
     const titre = $('fab').querySelector('label');
     titre.textContent = 'Photo des étiquettes imprimées'; titre.className = 'etape';
     const plateaux = $('plateaux');
@@ -312,6 +311,23 @@
     // photo enregistrée (le bouton « Étiquette suivante » apparaît) : le plateau a pu changer de statut
     new MutationObserver(() => { if (mode === 'Fabrication' && !$('next').hidden) statutsPlateaux(); })
       .observe($('next'), { attributes: true, attributeFilter: ['hidden'] });
+  }
+  // Recadrage des étiquettes imprimées (recadrage.js). L'ancien repérage reste en secours s'il ne trouve rien.
+  function installerRecadrage() {
+    if (!window.mvEtiquettes) return;
+    const toutAvant = window.detecterTout, uneAvant = window.detecterEtiquette, vues = new WeakMap();
+    const chercher = img => {
+      if (!vues.has(img)) {
+        const S = Math.min(1, 700 / Math.max(img.naturalWidth, img.naturalHeight)), c = el('canvas');
+        c.width = Math.round(img.naturalWidth * S); c.height = Math.round(img.naturalHeight * S);
+        const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, c.width, c.height);
+        let l = []; try { l = mvEtiquettes(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); } catch (e) { console.warn('recadrage', e); }
+        vues.set(img, l.map(r => ({ cx: r.cx / S, cy: r.cy / S, L: r.L / S, W: r.W / S, ang: r.ang })));
+      }
+      return vues.get(img).map(r => Object.assign({}, r));
+    };
+    window.detecterTout = img => { const l = chercher(img); return l.length ? l : toutAvant(img); };
+    window.detecterEtiquette = img => chercher(img).sort((a, b) => b.L * b.W - a.L * a.W)[0] || uneAvant(img);
   }
   function ouvrirImprimees(ouvrirOrig) {
     ouvrirOrig('Fabrication');
