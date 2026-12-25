@@ -42,3 +42,7 @@ serveur de l'association, après connexion Google à une adresse autorisée.
 `.github/verifier.js` contrôle la syntaxe, ouvre tous les écrans avec un serveur factice et lit une étiquette dessinée. La publication s'arrête s'il échoue. Ensuite, la page en ligne est comparée au dépôt.
 
 Composants d'autres auteurs : [LICENCES.md](LICENCES.md).
+
+## Photo des étiquettes imprimées
+
+- `recadrage.js` : trouve la ou les étiquettes noires sur une photo pour les recadrer, même à côté d'un objet noir ou sur un tissu à rayures. Sans résultat, l'ancien repérage de `index.html` prend le relais.
