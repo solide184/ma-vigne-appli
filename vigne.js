@@ -303,7 +303,6 @@
   function installerImprimees() {
     $('fabBtn').remove();
     $('fab').querySelector('.back').remove();
-    $('fab').querySelector('.muted').remove();
     const titre = $('fab').querySelector('label');
     titre.textContent = 'Photo des étiquettes imprimées'; titre.className = 'etape';
     const plateaux = $('plateaux');
